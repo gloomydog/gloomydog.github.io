@@ -88,3 +88,12 @@ article.doc .warn { border-left: 3px solid var(--down, #ef5350); padding: 2px 0 
 article.doc .note { border-left: 3px solid var(--blue); padding: 2px 0 2px 12px; margin: 0 0 14px; }
 article.doc .warn p, article.doc .note p { margin: 0 0 6px; }
 article.doc .warn p:last-child, article.doc .note p:last-child { margin: 0; }
+article.doc blockquote { border-left: 3px solid var(--border); padding: 2px 0 2px 12px; margin: 0 0 14px; color: var(--muted); }
+article.doc blockquote p { margin: 0; }
+article.doc .toc { border: 1px solid var(--border); padding: 12px 16px; margin: 0 0 24px; }
+article.doc .toc-title { color: var(--muted); font-size: .85rem; margin-bottom: 8px; }
+article.doc .toc ul { margin: 0; padding-left: 1.3em; }
+article.doc .toc li { margin: 3px 0; }
+article.doc .toc .toc-sub { margin: 3px 0 7px; }
+article.doc .toc a { color: var(--blue); }
+article.doc .toc a:hover { background: var(--blue); color: var(--bg); }
