@@ -1,0 +1,950 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NAS | gloomydog</title>
+<link rel="icon" type="image/png" sizes="96x96" href="/favicon.png">
+<link rel="stylesheet" href="../style.css?v=12">
+</head>
+<body>
+<main>
+  <div class="prompt"><span class="user">gloomydog</span>:<span class="path">~/blog</span>$ cat NAS.html</div>
+  <article class="doc">
+
+<h1 id="nasdell-wyse-5070-debian-13">NAS（Dell Wyse 5070 / Debian
+13）</h1>
+<p>　<img src="../img/nas-1.jpg" alt="" loading="lazy">
+アンドロイドで写真を保存していたら、googleの魔の手によって勝手にクラウドに保管され、ほとんどんの写真がデバイスから削除されていた。これは、略奪行為であり、看過することはできない。そこで、big
+techのクラウドに依存しないために自前の<code>NAS(Network-attached storage)</code>を作ることにした。最終目標としては、写真とファイルをどこからでもアップロード可能なNASをつくることである。
+昨今の意図的に起こされたメモリー価格の上昇により、新品を購入することはルンペンプロレタリアートにとっては困難であると考え、ジャンク品で間に合わせることにした。
+Aliexpressやtemuをみても安価なものはなかったので、秋葉原のジャンクショップを巡ることにした。
+運良く、小型サーバー用のdell
+シンクライアントが5000円ほどで売っていたので、これを基にNASを設計することにした。CPUはハンダつけされたIntelのCeleron、できればとりはずし可能なものが良かった。Lenoboのthinkcentreだとファン付きでCPU脱着可能だがそうそう売ってはいない。また、案の定、シンクライアントからはssdメモリは抜かれており4GBのddr4しか残っていなかった。というとこで、256GB
+SATAとDDR4
+4GBを追加購入した。それぞれ、3000円と1200円ほどだった。ストレージとして、余っていたSSD
+(SATA、NVMe)を再利用し、追加で中古のHDDを購入した。また、変換ケーブルなどの小物はアリエクのブラックフライデーで揃えた。ハード設計は想像よりも容易に完了した。ソフトの方はDebianをOSとして、接続としてTailscale、写真・動画保存用にImmirch、ファイル保管にはsmbaclientを使うことにした。普段はArchを使っているので、Debianの知識はほぼないが、案外使いやすくユーザーフレンドリーな設計だと感じた。途中、wifiカードが壊れ無線が繋がらなくなったり、vpn設定で手間取ったものの最終的にはNASを正常に動作せることができた。
+ラックとかはダイソーで揃えて、最終的な完成形はこんな感じになった。 <img src="../img/nas-2.jpg" alt="" loading="lazy">
+始め、HDDを3枚使用したが、常時稼働するとそれなりに煩いので、ssdにした。バックアップだけはHDDにすることにした。後々、HDDやSSDの容量は拡張していくつもりである。
+完成品のNASのメモリ使用量はImmichでのファイル転送時に2GBほどなので、8GBもいらなかった気がする。
+また、消費電力は5Wぐらいなので、東京での推定年間電気代は5W x 24h x 365d
+x 31 (円/kWh) で1360円ぐらいなので、年間3000円でgoogle oneの100
+GBクラウドを契約するよりは安く済む。 <img src="../img/nas-3.png" alt="" loading="lazy"></p>
+<p>　以下はソフトウェアを中心にした具体的な構築方法である。</p>
+<h2 id="構成">構成</h2>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>本体</td>
+<td>Dell Wyse 5070 / DDR4 4GB x 2 / 内蔵 SATA SSD 256GB（OS）</td>
+</tr>
+<tr>
+<td>OS</td>
+<td>Debian 13（最小構成）</td>
+</tr>
+<tr>
+<td>写真・動画</td>
+<td>Immich（:2283）→ <code>/mnt/photos</code></td>
+</tr>
+<tr>
+<td>ファイル</td>
+<td>Samba / FileBrowser Quantum（:8080）→ <code>/srv/share</code></td>
+</tr>
+<tr>
+<td>バックアップ</td>
+<td>restic → <code>/mnt/backup</code></td>
+</tr>
+<tr>
+<td>外部アクセス</td>
+<td>Tailscale（ポート開放なし）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="ストレージ">ストレージ</h2>
+<table>
+<colgroup>
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+</colgroup>
+<thead>
+<tr>
+<th>デバイス</th>
+<th>ディスク</th>
+<th>ラベル</th>
+<th>マウント先</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>sda</td>
+<td>内蔵 SanDisk SATA 256GB</td>
+<td>-</td>
+<td><code>/</code></td>
+<td>OS・Docker・Immich DB</td>
+</tr>
+<tr>
+<td>sdb</td>
+<td>NVMe 256GB（JMicron USBケース）</td>
+<td>photos</td>
+<td><code>/mnt/photos</code></td>
+<td>Immich 写真・動画（TRIM非対応）</td>
+</tr>
+<tr>
+<td>sdc</td>
+<td>SanDisk Z400s SATA 256GB（USB）</td>
+<td>files</td>
+<td><code>/srv/share</code></td>
+<td>Samba / FileBrowser</td>
+</tr>
+<tr>
+<td>sdd</td>
+<td>Seagate 2.5” HDD 500GB（USB）</td>
+<td>backup</td>
+<td><code>/mnt/backup</code></td>
+<td>restic バックアップ</td>
+</tr>
+</tbody>
+</table>
+<h2 id="費用">費用</h2>
+<p>WYSE用のSATA SSDを見つけるのに苦労した。これでも妥協したほうだが、2年前ぐらいに組んでいれば半額ぐらいで行けたであろう。一応、他にもHDDや有線ケーブル等を買ったが、使用してないので省いた。</p>
+<table>
+  <thead><tr><th>品名</th><th>値段（円）</th><th>購入場所</th></tr></thead>
+  <tbody>
+    <tr><td>Dell Wyse 5070</td><td>5,500</td><td>湘南通商@秋葉原</td></tr>
+    <tr><td>Wyse用 SSD SATA 256GB</td><td>3,500</td><td>AKIBAJUNKS@秋葉原</td></tr>
+    <tr><td>DDR4 4GB 3200MHz</td><td>1,800</td><td>パソコン工房@秋葉原</td></tr>
+    <tr><td>2.5 inch HDD (500GB)</td><td>1,200</td><td>ショップインバース@秋葉原</td></tr>
+    <tr><td>Wi-Fiアンテナ</td><td>990</td><td>amazon</td></tr>
+    <tr><td>SATA変換ケーブル ×2</td><td>1,100</td><td>Aliexpress</td></tr>
+    <tr><td>NVMe変換ケース</td><td>990</td><td>Aliexpress</td></tr>
+    <tr><td>有線ケーブル</td><td>280</td><td>Aliexpress</td></tr>
+    <tr><td><strong>合計</strong></td><td><strong>15,360</strong></td><td>-</td></tr>
+  </tbody>
+</table>
+<hr />
+<h2 id="bios設定起動時-f2-ブートメニュー-f12">1. BIOS設定（起動時 F2 /
+ブートメニュー F12）</h2>
+<ul>
+<li>管理者パスワード初期値：<code>Fireport</code></li>
+<li>Secure Boot → Secure Boot Enable：オフ</li>
+<li>System Configuration → USB Configuration：Enable Boot Support / USB
+3.0 Controller をオン</li>
+<li>General → Boot Sequence：UEFI</li>
+<li>Power Management → AC Recovery：Power On</li>
+<li>Apply → Exit</li>
+</ul>
+<h2 id="インストールusb作成">2. インストールUSB作成</h2>
+<p><img src="../img/nas-4.png" alt="" loading="lazy"> - debian.org から amd64 netinst
+ISO を取得 - Linux：<code>lsblk</code> でUSBを確認し、デバイス全体（例
+<code>sda</code>、<code>sda1</code> ではない）に書き込む
+</p>
+<pre class="src"><code>sudo dd if=debian-*.iso of=/dev/sdX bs=10M status=progress oflag=direct conv=fsync</code></pre>
+<p>
+<code>bs</code>の数値は何でもいい。</p>
+<h2 id="debianインストール">3. Debianインストール</h2>
+<ul>
+<li>Graphical install</li>
+<li>ホスト名：任意 / ドメイン名：空欄</li>
+<li>パーティショニング：ガイド - ディスク全体を使う → 内蔵SSD（256GB
+SanDisk）→
+すべてのファイルを1つのパーティションに（暗号化LVMは使わない）</li>
+<li>ソフトウェアの選択：<strong>SSHサーバ</strong> と
+<strong>標準システムユーティリティ</strong> のみ</li>
+</ul>
+<h2 id="初期設定root">4. 初期設定（root）</h2>
+<pre class="src"><code>apt update &amp;&amp; apt full-upgrade -y
+apt install -y sudo curl vim ufw unattended-upgrades openssh-server rsync
+usermod -aG sudo gloomydog
+systemctl enable --now ssh</code></pre>
+<h3 id="ホスト名変更任意">ホスト名変更（任意）</h3>
+<pre class="src"><code>hostnamectl set-hostname nas
+sed -i &#39;s/debian/nas/g&#39; /etc/hosts</code></pre>
+<h2 id="ssh">5. SSH</h2>
+<p>普段からmullvad
+VPNを常用しているが、VPNを使用していると設定無しでは、sshでNASにログインできないのでVPNを切っておくこと
+。 &gt;
+<strong>PC側でVPN（Mullvad）を使っているとLANに繋がらない（Connection
+refused）</strong> → トラブルを参照</p>
+<p>接続：</p>
+<pre class="src"><code>ssh gloomydog@192.xxx     # 自宅
+ssh gloomydog@100.xxx     # 外出先（Tailscaleオン）</code></pre>
+<p>鍵登録（PCのターミナルで実行、SSH中ではない）：</p>
+<pre class="src"><code>ssh-keygen -t ed25519
+ssh-copy-id gloomydog@192.xxx #passwordを設定するかを聞かれる</code></pre>
+<p>パスワードログイン禁止（NAS(ssh)で実行）：</p>
+<pre class="src"><code>sudo tee /etc/ssh/sshd_config.d/hardening.conf &lt;&lt;EOF
+PasswordAuthentication no
+PermitRootLogin no
+EOF
+sudo systemctl restart ssh</code></pre>
+<h2 id="ファイアウォール">6. ファイアウォール</h2>
+<p>NASのファイヤーウォールはufwを利用することにした。</p>
+<pre class="src"><code>sudo ufw allow ssh
+sudo ufw allow from 192.xxx to any app Samba
+sudo ufw allow in on tailscale0
+sudo ufw enable</code></pre>
+<h2 id="自動セキュリティ更新">7. 自動セキュリティ更新</h2>
+<p>これを設定することで、わざわざNASにログインしてOSの更新を行う必要がなくなる。</p>
+<pre><code>sudo dpkg-reconfigure -plow unattended-upgrades</code></pre>
+<h2 id="tailscale">8. Tailscale</h2>
+<p>NASで設定</p>
+<pre class="src"><code>curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up
+tailscale ip -4</code></pre>
+<p><img src="../img/nas-5.png" alt="" loading="lazy"> -
+PC（Arch）にも同じ手順でインストール、同じアカウントでログイン -
+スマホはTailscaleアプリを入れて同じアカウントでログイン - 管理画面
+https://login.tailscale.com/admin → Machines → Debian「…」→
+<strong>Disable key expiry</strong>
+Debianの欄に<code>Expiry disabled</code>とでればOK -
+共有：Debianの「…」→
+<strong>Share</strong>（新たなユーザーはユーザー自身のアカウントでTailscaleにログインして承認）debianの欄に<code>Shared out +1</code>とでれば共有完了</p>
+<h3 id="dns">DNS</h3>
+<ul>
+<li>管理画面 DNS：MagicDNS 有効 / Override DNS servers オフ（Local DNS
+settings） <img src="../img/nas-6.png" alt="" loading="lazy"></li>
+<li>スマホでネットに繋がらない → Tailscaleアプリ Settings → <strong>Use
+Tailscale DNS をオフ</strong>（IPで接続）</li>
+<li>PC（Arch）：<code>/etc/resolv.conf</code> が Tailscale
+に書き換えられる。通常はそのままでOK。DNSをtailscaleに触らせたくない場合は</li>
+</ul>
+<pre><code>sudo tailscale set --accept-dns=false</code></pre>
+<h2 id="docker">9. Docker</h2>
+<p>NASへDockerを導入する。immichで利用する。</p>
+<pre class="src"><code>curl -fsSL https://get.docker.com | sh
+sudo usermod -aG docker gloomydog
+# 再ログイン後
+docker ps</code></pre>
+<h2 id="外付けストレージ">10. 外付けストレージ</h2>
+<p>今回はSSDと2.5
+インチHDDを利用するため、SATA/NVMe変換ケーブルだけで足りた。3.5
+インチHDDの場合は電源付きの変換ケーブルを利用する。USB
+2.0だと起電力が足りなくなるので、変換ケーブルの接続先はUSB
+3.0（青ポート）とする。</p>
+<pre><code>lsblk -o NAME,SIZE,MODEL,TRAN,FSTYPE,MOUNTPOINT</code></pre>
+<p><img src="../img/nas-7.png" alt="" loading="lazy"></p>
+<pre class="src"><code># 中身確認
+sudo mkdir -p /mnt/tmp
+for d in sdb1 sdc1 sdd1; do echo &quot;== $d&quot;; sudo mount /dev/$d /mnt/tmp &amp;&amp; ls /mnt/tmp; sudo umount /mnt/tmp; done</code></pre>
+<p><img src="../img/nas-8.png" alt="" loading="lazy"></p>
+<pre class="src"><code># 既にext4で空ならラベルだけ（新規なら mkfs.ext4 -F -L ラベル /dev/sdX1）
+sudo e2label /dev/sdb1 photos
+sudo e2label /dev/sdc1 files
+sudo e2label /dev/sdd1 backup
+
+# fstab登録（UUID）
+sudo mkdir -p /mnt/photos /mnt/files /mnt/backup
+for p in &quot;sdb1 photos&quot; &quot;sdc1 files&quot; &quot;sdd1 backup&quot;; do
+  set -- $p
+  echo &quot;UUID=$(sudo blkid -s UUID -o value /dev/$1) /mnt/$2 ext4 defaults,noatime,nofail,x-systemd.device-timeout=60s 0 2&quot; | sudo tee -a /etc/fstab
+done
+sudo systemctl daemon-reload
+sudo mount -a
+df -h</code></pre>
+<p><img src="../img/nas-9.png" alt="" loading="lazy"></p>
+<pre class="src"><code># 予約領域5%を解除（root用にパーテーションを確保しているのでデータ専用ディスクなら削除する。）
+sudo tune2fs -m 0 /dev/sdb1
+sudo tune2fs -m 0 /dev/sdc1
+sudo tune2fs -m 0 /dev/sdd1
+
+# TRIM（photosはJMicronケースのため非対応、filesは対応）
+sudo fstrim -v /mnt/files
+sudo systemctl enable --now fstrim.timer</code></pre>
+<p><img src="../img/nas-10.png" alt="" loading="lazy"> ※ files は後で
+<code>/srv/share</code> にマウント先を変更（12章）</p>
+<h3 id="温度状態の確認smartmontools">温度・状態の確認（smartmontools）</h3>
+<pre class="src"><code>sudo apt install -y smartmontools
+lsblk     # sdX の割り当てを確認（起動ごとに変わることがある）</code></pre>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>ディスク</th>
+<th>コマンド</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NVMe（JMicronケース / photos）</td>
+<td><code>sudo timeout 20 smartctl -a -d sntjmicron /dev/sdb \| grep -i temp</code></td>
+</tr>
+<tr>
+<td>SATA SSD（files）</td>
+<td><code>sudo timeout 20 smartctl -a -d sat /dev/sdc</code></td>
+</tr>
+<tr>
+<td>HDD（backup）</td>
+<td><code>sudo timeout 20 smartctl -A -d sat /dev/sdd \| grep -i temp</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><p><strong><code>-d</code> を付けないと</strong>
+自動判定に失敗し「hardware error (serious)」や「Unknown USB
+bridge」と出る</p></li>
+<li><p>SATA
+SSD：<code>SMART overall-health ... PASSED</code>、<code>Reallocated_Sector_Ct</code>
+/ <code>Reported_Uncorrect</code> が 0 なら正常</p></li>
+<li><p>NVMe（JMicron）は時々SMARTに応答しなくなる（<code>Read NVMe Identify Controller failed</code>）</p></li>
+<li><p>NVMe の見方：<code>Temperature:</code>
+が現在温度。<code>Warning/Critical Comp. Temperature Time</code> が 0
+なら警告温度（83/85℃）超過歴なし。<code>Critical Warning: 0x00</code>
+なら異常なし</p></li>
+<li><p>目安：〜50℃ 問題なし / 50〜70℃ 許容 / 70℃〜
+スロットリング域</p></li>
+<li><p><strong><code>-d</code> の種類を間違えない</strong>：SATA SSDに
+<code>sntjmicron</code> を使うと smartctl
+が固まり、USBリセットが起きる。固まったら、SSHを閉じて再接続 →
+<code>sudo pkill -9 smartctl</code> → <code>sudo dmesg | tail -20</code>
+と <code>ls /srv/share</code> で確認。I/Oエラーが続くなら
+<code>sudo reboot</code>すること。</p></li>
+</ul>
+<h3 id="usbディスクの安全な取り外し挿し直し">USBディスクの安全な取り外し・挿し直し</h3>
+<p>マウント中に抜くとファイルシステムが壊れる恐れがあるため、<strong>原則として使っているサービス(docker)を止める
+→ アンマウント → 抜く。</strong> #### NVMe（photos / Immich）</p>
+<pre class="src"><code>cd ~/immich &amp;&amp; docker compose stop
+sudo umount /mnt/photos
+# 抜く → 5秒待って挿す
+lsblk -o NAME,SIZE,MODEL,MOUNTPOINT     # 名前（sdX）が変わることがある
+sudo mount /mnt/photos                  # fstab の UUID でマウントされるので名前が変わってもOK
+cd ~/immich &amp;&amp; docker compose start</code></pre>
+<h4 id="sata-ssdfiles-sambafilebrowser">SATA SSD（files /
+Samba・FileBrowser）</h4>
+<pre class="src"><code>sudo systemctl stop smbd
+docker stop filebrowser 2&gt;/dev/null
+sudo umount /srv/share
+# 抜く → 挿す
+sudo mount /srv/share
+sudo systemctl start smbd
+docker start filebrowser 2&gt;/dev/null</code></pre>
+<h4 id="hddbackup">HDD（backup）</h4>
+<ul>
+<li>普段はアンマウント済みなので、<strong>バックアップ実行中でなければそのまま抜いてよい</strong></li>
+</ul>
+<pre class="src"><code>findmnt /mnt/backup || echo &quot;unmounted -&gt; 抜いてOK&quot;
+systemctl is-active nas-backup.service   # active なら実行中 → 終わるまで待つ</code></pre>
+<h4 id="共通">共通</h4>
+<ul>
+<li><code>umount</code> で <code>target is busy</code>
+と出たら、使っているプロセスを確認：<code>sudo fuser -vm /mnt/photos</code></li>
+<li>挿し直し後は <code>sudo dmesg | tail</code> で
+<code>I/O error</code> が出ていないか確認</li>
+<li>NAS本体をシャットダウンする場合は <code>sudo poweroff</code>
+後に抜けば手順不要</li>
+</ul>
+<h2 id="immich写真動画">11. Immich（写真・動画）</h2>
+<pre class="src"><code>mkdir ~/immich &amp;&amp; cd ~/immich
+wget -O docker-compose.yml https://github.com/immich-app/immich/releases/latest/download/docker-compose.yml
+wget -O .env https://github.com/immich-app/immich/releases/latest/download/example.env
+nano .env
+docker compose up -d
+docker compose ps</code></pre>
+<p><img src="../img/nas-11.png" alt="" loading="lazy">
+<code>.env</code>： - <code>DB_PASSWORD=</code> 英数字ランダム -
+<code>TZ=Asia/Tokyo</code> -
+<code>UPLOAD_LOCATION=/mnt/photos/library</code> -
+<code>DB_DATA_LOCATION</code>
+は内蔵SSDのまま（<code>./postgres</code>）</p>
+<h3 id="保存先の移行.library-mntphotos">保存先の移行（./library →
+/mnt/photos）</h3>
+<pre class="src"><code>cd ~/immich
+docker compose down
+sudo rsync -aHAX --info=progress2 ./library/ /mnt/photos/library/
+# .env の UPLOAD_LOCATION を変更
+docker compose up -d
+# 確認：写真をアップロードして実体を探す
+sudo find /mnt/photos/library -type f ! -name .immich ! -path &#39;*/thumbs/*&#39;
+sudo rm -rf ~/immich/library</code></pre>
+<ul>
+<li>Storage Template 有効：写真は
+<code>library/library/&lt;ユーザー&gt;/&lt;年&gt;/&lt;月-日&gt;/</code>
+に整理される</li>
+</ul>
+<h3 id="使い方">使い方</h3>
+<ul>
+<li>アクセス：<code>http://100.xxx:2283</code></li>
+<li>スマホアプリ：Networking → Automatic URL switching
+<ul>
+<li>自宅Wi-Fi：<code>http://192.xxx:2283</code></li>
+<li>外出時：<code>http://100.xxx:2283</code>（Tailscaleオン必須）</li>
+</ul></li>
+</ul>
+<h3 id="pcから-mullvad-vpn-接続中にアクセス">PCから Mullvad VPN
+接続中にアクセス</h3>
+<p>　自宅ではブラウザで
+<strong><code>http://192.xxx:2283</code></strong>（LAN
+IP）を使う。Mullvadで<code>mullvad lan set allow</code> 済みだと Mullvad
+接続中でも開ける(後述のトラブル参照）。</p>
+<h3 id="機械学習オフ">機械学習オフ　</h3>
+<p>immichには機械学習機能が搭載されているが、利用価値はあまりなく、単にメモリと電力を食うだけなので、オフにした。Immichアプリではデフォルトでオフとなっているが、dockerではオンとなっているため、以下に機械学習の設定を解除する方法を示す。
+1. アプリ：Administration → Settings → Machine Learning Settings →
+Enable machine learning をオフ → Save <img src="../img/nas-12.png" alt="" loading="lazy"> 3.
+docker：<code>docker-compose.yml</code> の
+<code>immich-machine-learning:</code> ブロックを <code>#</code>
+でコメントアウト <img src="../img/nas-13.png" alt="" loading="lazy">
+</p>
+<pre class="src"><code>cd ~/immich
+docker compose up -d --remove-orphans
+docker stats --no-stream   # immich_machine_learning が無いことを確認</code></pre>
+<p>
+<img src="../img/nas-14.png" alt="" loading="lazy"></p>
+<h2 id="sambaファイル共有">12. Samba（ファイル共有）</h2>
+<pre class="src"><code>sudo apt install -y samba
+sudo groupadd family
+sudo usermod -aG family gloomydog
+sudo mkdir -p /srv/share/common
+sudo chown -R root:family /srv/share/common
+sudo chmod 2775 /srv/share/common
+sudo smbpasswd -a gloomydog #smb用のpassword設定</code></pre>
+<p><code>/etc/samba/smb.conf</code>： - 既存の
+<code>[homes]</code>：<strong>全行の先頭に <code>;</code>
+を付けて無効化</strong> <img src="../img/nas-15.png" alt="" loading="lazy"> <img src="../img/nas-16.png" alt="" loading="lazy"> - 末尾に追記：</p>
+<pre class="src"><code>[common]
+   path = /srv/share/common
+   valid users = @family
+   read only = no
+   force group = family
+   create mask = 0664
+   directory mask = 2775</code></pre>
+<pre class="src"><code>testparm -s
+sudo systemctl restart smbd</code></pre>
+<p><img src="../img/nas-17.png" alt="" loading="lazy"> ### 個人用フォルダ
+<code>[private]</code>（外付けSSD上、本人だけ見える）
+<code>smb.conf</code> 末尾に追記：</p>
+<pre class="src"><code>[private]
+   path = /srv/share/users/%U
+   valid users = %U
+   read only = no
+   create mask = 0600
+   directory mask = 0700</code></pre>
+<pre class="src"><code>sudo mkdir -p /srv/share/users/gloomydog
+sudo chown gloomydog:gloomydog /srv/share/users/gloomydog
+sudo chmod 700 /srv/share/users/gloomydog
+testparm -s &amp;&amp; sudo systemctl restart smbd
+# [global] に余計な設定が入っていないか（何も出なければOK）
+testparm -s 2&gt;/dev/null | sed -n &#39;/\[global\]/,/^\[/p&#39; | grep -E &#39;valid users|create mask|read only&#39;</code></pre>
+<ul>
+<li>全員 <code>smb://&lt;IP&gt;/private</code> に接続 →
+ログインユーザーごとに自分のフォルダが開く <img src="../img/nas-18.png" alt="" loading="lazy"></li>
+</ul>
+<h3 id="共有フォルダをsata-ssdへ移行srvshare-に直接マウント">共有フォルダをSATA
+SSDへ移行（/srv/share に直接マウント）</h3>
+<pre class="src"><code>sudo systemctl stop smbd
+sudo rsync -aHAX /srv/share/ /mnt/files/
+sudo umount /mnt/files
+sudo mv /srv/share /srv/share.old
+sudo mkdir /srv/share
+sudo sed -i &#39;s#/mnt/files #/srv/share #&#39; /etc/fstab
+sudo systemctl daemon-reload
+sudo mount -a
+ls -l /srv/share          # lost+found があればSSD
+sudo systemctl start smbd
+# 動作確認後
+sudo rm -rf /srv/share.old</code></pre>
+<h3 id="接続">接続</h3>
+<ul>
+<li>Linux（Dolphin等）：<code>smb://100.xxx/common</code></li>
+<li>CLI：<code>smbclient //100.xxx/common -U gloomydog -c &#39;ls&#39;</code></li>
+<li>Windows：<code>\\100.xxx\common</code></li>
+<li>Android：Material Files → ネットワーク → SMB</li>
+</ul>
+<h3 id="androidmaterial-files-で接続">Android：Material Files
+で接続</h3>
+<p><img src="../img/nas-19.png" alt="" loading="lazy"> - 設定：左上メニュー（≡）→ Add storage → SMB server </p>
+<table>
+  <thead><tr><th>項目</th><th>値</th></tr></thead>
+  <tbody>
+    <tr><td>Host</td><td><code>100.xxx</code>（自宅なら <code>192.xxx</code> も可）</td></tr>
+    <tr><td>Port</td><td>空欄（445）</td></tr>
+    <tr><td>Path</td><td><strong><code>common</code></strong>（共有名を必ず指定。個人用は <code>gloomydog</code> で別に追加）</td></tr>
+    <tr><td>Authentication</td><td>Password</td></tr>
+    <tr><td>Username</td><td><code>gloomydog</code>（<strong>前後の空白に注意</strong>）</td></tr>
+    <tr><td>Password</td><td><code>smbpasswd</code> で設定したもの（SSH鍵のパスフレーズではない）</td></tr>
+    <tr><td>Domain</td><td>空欄</td></tr>
+  </tbody>
+</table>
+<p> -
+外出先では Tailscale アプリをオン（Use Tailscale DNS
+はオフのままでOK）</p>
+<h2 id="バックアップrestic-hdd毎日300">13. バックアップ（restic →
+HDD、毎日3:00）</h2>
+<p>HDDをバックアップ用に設定した。</p>
+<pre class="src"><code>sudo apt install -y restic
+sudo sh -c &#39;openssl rand -base64 32 &gt; /root/.restic-pass &amp;&amp; chmod 600 /root/.restic-pass&#39;
+sudo restic init --repo /mnt/backup/restic --password-file /root/.restic-pass
+sudo cat /root/.restic-pass    # ← 必ず別の場所に控える（無いと復元不可）</code></pre>
+<p><code>/usr/local/bin/nas-backup.sh</code>（HDDはバックアップ時だけマウント→終了後アンマウント→停止）：</p>
+<pre class="src"><code>#!/bin/sh
+set -e
+export RESTIC_REPOSITORY=/mnt/backup/restic
+export RESTIC_PASSWORD_FILE=/root/.restic-pass
+DISK=/dev/disk/by-id/ata-ST500LM030-1RK17D_C120DX9G
+
+cleanup() {
+  sync
+  umount /mnt/backup 2&gt;/dev/null || true
+  sleep 5
+  hd-idle -t &quot;$DISK&quot; || true
+}
+trap cleanup EXIT
+
+mountpoint -q /mnt/backup || mount /mnt/backup
+mountpoint -q /mnt/backup || { echo &quot;backup disk not mounted&quot;; exit 1; }
+
+restic backup /mnt/photos/library /srv/share /home \
+  --exclude /mnt/photos/library/thumbs \
+  --exclude /home/gloomydog/immich/postgres \
+  --exclude /mnt/photos/library/encoded-video
+restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune</code></pre>
+<ul>
+<li><p>thumbs / encoded-video は再生成可能なので除外</p></li>
+<li><p>Immich DB本体（postgres）は除外。Immichが毎日
+<code>library/backups</code> にDBダンプを出力するのでそれで保護</p></li>
+<li><p><code>trap cleanup EXIT</code>：成功・失敗どちらでも必ずアンマウント
+→ HDD停止</p></li>
+<li><p>fstab の <code>/mnt/backup</code> 行は
+<strong><code>noauto</code></strong>（起動時にマウントしない）：</p>
+<pre class="src"><code>sudo sed -i &#39;/\/mnt\/backup/ s/defaults,/defaults,noauto,/&#39; /etc/fstab
+sudo systemctl daemon-reload</code></pre></li>
+</ul>
+<p>systemd：</p>
+<pre class="src"><code>sudo chmod +x /usr/local/bin/nas-backup.sh
+
+sudo tee /etc/systemd/system/nas-backup.service &lt;&lt;&#39;EOF&#39;
+[Unit]
+Description=NAS backup
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/nas-backup.sh
+EOF
+
+sudo tee /etc/systemd/system/nas-backup.timer &lt;&lt;&#39;EOF&#39;
+[Unit]
+Description=Daily NAS backup
+[Timer]
+OnCalendar=*-*-* 03:00
+Persistent=true
+[Install]
+WantedBy=timers.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now nas-backup.timer</code></pre>
+<h3 id="バックアップの状態確認">バックアップの状態確認</h3>
+<p>HDDは普段アンマウント。<strong>ログ確認の際はマウント不要</strong>、中身を見るときだけマウントし、
+終わったら必ずアンマウントすること。</p>
+<h4 id="毎日成功しているかマウント不要">1.
+毎日成功しているか（マウント不要）</h4>
+<pre class="src"><code>systemctl list-timers nas-backup.timer        # LAST が今朝3:00前後、NEXT が明朝3:00
+sudo journalctl -u nas-backup.service --since &quot;3 days ago&quot; | grep -E &#39;Finished|Failed|not mounted|snapshot&#39;</code></pre>
+<ul>
+<li><code>snapshot xxxxxxxx saved</code> →
+<code>Finished nas-backup.service</code> が出ていれば成功</li>
+<li><code>Failed</code> / <code>backup disk not mounted</code>
+があればその日は失敗</li>
+</ul>
+<p>実際の出力例（正常）：</p>
+<pre class="src"><code>11月 27 03:00:21 debian nas-backup.sh[101825]: backup disk not mounted          ← hd-idle常駐でHDDが切断された日（対処済み）
+11月 27 03:00:21 debian systemd[1]: Failed to start nas-backup.service - NAS backup.
+11月 27 04:31:49 debian nas-backup.sh[110311]: snapshot ad0053d7 saved          ← 手動で再実行
+11月 28 03:03:53 debian nas-backup.sh[70138]: snapshot 4ddaa01a saved
+11月 28 03:04:02 debian systemd[1]: Finished nas-backup.service - NAS backup.
+11月 29 03:05:36 debian nas-backup.sh[205057]: snapshot 9666aa03 saved
+11月 29 03:05:45 debian systemd[1]: Finished nas-backup.service - NAS backup.</code></pre>
+<ul>
+<li><code>keep N snapshots</code>
+の一覧で古いものが整理されていることも確認できる（7日・4週・6か月分を保持）</li>
+</ul>
+<h4 id="一覧整合性マウント必要">2. 一覧・整合性（マウント必要）</h4>
+<pre class="src"><code>alias rs=&#39;sudo restic -r /mnt/backup/restic --password-file /root/.restic-pass&#39;   # ~/.bashrc に追加すると便利
+
+sudo mount /mnt/backup
+df -h /mnt/backup             # /dev/sdX1 ならOK（/dev/sda2 ならマウントされていない）。HDDの実使用量
+rs snapshots                  # 毎日1件増え、最新が今朝3:00前後
+rs stats --mode raw-data      # リポジトリの実容量
+rs ls latest | head -50       # 中身
+rs check                      # &quot;no errors were found&quot; ならOK（月1回）
+sudo umount /mnt/backup       # 必ずアンマウント</code></pre>
+<h4 id="復元テスト月1回推奨">3. 復元テスト（月1回推奨）</h4>
+<pre class="src"><code>sudo mount /mnt/backup
+rs restore latest --target /tmp/restore-test --include /srv/share/common
+ls /tmp/restore-test/srv/share/common    # ファイルが見えれば復元可能
+sudo rm -rf /tmp/restore-test
+sudo umount /mnt/backup</code></pre>
+<p>確認・復元：</p>
+<pre class="src"><code>sudo systemctl start nas-backup.service
+sudo journalctl -u nas-backup.service -n 20
+sudo restic -r /mnt/backup/restic --password-file /root/.restic-pass snapshots
+sudo restic -r /mnt/backup/restic --password-file /root/.restic-pass restore latest \
+  --target /tmp/restore --include /srv/share/common/ファイル名</code></pre>
+<h2 id="ユーザーを追加する例penguin">14.
+ユーザーを追加する（例：penguin）</h2>
+<ol type="1">
+<li><p>Linux + Samba（NASで実行）</p>
+<pre class="src"><code>sudo adduser --shell /usr/sbin/nologin penguin     # SSH不可・ファイル共有専用
+sudo usermod -aG family penguin
+sudo smbpasswd -a penguin
+sudo mkdir -p /srv/share/users/penguin
+sudo chown penguin:penguin /srv/share/users/penguin
+sudo chmod 700 /srv/share/users/penguin</code></pre></li>
+<li><p>Tailscale：管理画面 Machines → debian の「…」→
+<strong>Share</strong> → penguinのメール</p>
+<ul>
+<li>penguinは自分のアカウントでTailscaleアプリにログインし承認</li>
+<li>アプリ設定「Use Tailscale DNS」はオフ</li>
+<li>Invite users ではなく Share（penguinからは NAS(Debian)
+だけが見える） <img src="../img/nas-20.png" alt="" loading="lazy"></li>
+</ul></li>
+<li><p>Immich：Administration → Users → Create
+user（メールはログインID用）</p>
+<ul>
+<li>penguinのアプリ：サーバーURL <code>http://100.xxx:2283</code> →
+バックアップをオン</li>
+<li>写真はユーザーごとに非公開。共有は共有アルバム / パートナー共有 <img src="../img/nas-21.png" alt="" loading="lazy"></li>
+</ul></li>
+<li><p>penguinのスマホ（Material Files）：SMBサーバーを2つ登録 </p>
+<table>
+  <thead><tr><th>項目</th><th>共有用</th><th>個人用</th></tr></thead>
+  <tbody>
+    <tr><td>Host</td><td><code>100.xxx</code></td><td><code>100.xxx</code></td></tr>
+    <tr><td>Path</td><td><code>common</code></td><td><code>private</code></td></tr>
+    <tr><td>Username / Password</td><td>penguinのもの</td><td>同左</td></tr>
+  </tbody>
+</table>
+<p></p></li>
+<li><p>確認</p>
+<pre class="src"><code>id penguin                    # family に入っているか
+sudo pdbedit -L              # Sambaユーザー一覧
+ls -l /srv/share/users       # 所有者が本人・drwx------</code></pre></li>
+</ol>
+<h3 id="penguinのpc">penguinのPC</h3>
+<p><strong>Tailscale</strong>（外から使う場合のみ。家の中だけなら不要）
+- https://tailscale.com/download からOSに合ったものをインストール -
+Windows：インストーラー /
+Linux：<code>curl -fsSL https://tailscale.com/install.sh | sh</code> →
+<code>sudo tailscale up</code> -
+<strong>penguin本人のアカウント</strong>でログイン（スマホと同じアカウント。管理者のアカウントは使わない）
+- Share
+は「penguinのアカウント」に共有されているので、同じアカウントでログインした端末から
+debian が見える - ネットに繋がりにくくなったら「Use Tailscale
+DNS」のチェックを外す</p>
+<p><strong>写真（Immich）</strong>：ブラウザで
+<code>http://100.xxx:2283</code>（家の中なら
+<code>http://192.xxx:2283</code>）→ penguinのアカウントでログイン</p>
+<p><strong>ファイル（Samba）</strong></p>
+<table>
+  <thead><tr><th>OS</th><th>共有</th><th>個人用</th></tr></thead>
+  <tbody>
+    <tr><td>Windows</td><td>エクスプローラーで <code>\\100.xxx\common</code></td><td><code>\\100.xxx\private</code></td></tr>
+    <tr><td>Linux</td><td><code>smb://100.xxx/common</code></td><td><code>smb://100.xxx/private</code></td></tr>
+  </tbody>
+</table>
+<p></p>
+<h2 id="電源">15. 電源</h2>
+<pre><code>sudo poweroff</code></pre>
+<ul>
+<li>起動時にSSH / Tailscale / Samba / Immich / FileBrowser /
+バックアップタイマーは自動起動</li>
+<li>AC Recovery = Power On ならコンセント挿すだけで起動</li>
+</ul>
+<h2 id="トラブル-mullvad-vpn接続中にssh接続するには">トラブル： Mullvad
+VPN接続中にssh接続するには</h2>
+<p>５章でも説明した様に、VPNを利用しているとsshでNASに接続できない問題に直面した。ここでは、その問題の解決方法を提示する。</p>
+<h3 id="原因">原因</h3>
+<p>Mullvad
+VPNに接続中、<strong>全通信をVPNトンネルに強制</strong>し、独自のファイアウォール（nftables）で<strong>トンネル外への通信を遮断</strong>する（キルスイッチ）。
+そのため
+自宅LAN宛ての通信も遮断/別経路に送られ<code>Connection refused</code>
+やタイムアウトになる。さらに、Tailscale
+のアドレス帯宛ても同様に遮断される。</p>
+<h3 id="方法1lanアクセスを許可">方法1：LANアクセスを許可</h3>
+<pre class="src"><code>mullvad lan set allow       # 許可
+mullvad lan get             # 状態確認
+mullvad lan set block       # 元に戻す</code></pre>
+<p>Mullvad
+のファイアウォールにプライベートアドレス帯への通信を例外として許可させる。LAN宛てはトンネルを通らず直接届く。これで
+Mullvad 接続中も <code>ssh gloomydog@192.xxx</code>
+でsshによるログインが可能となる。但し、<strong>自宅LANにいるときだけ</strong>有効で、外出先ではLAN
+IPに届かない。また、
+公衆Wi-Fiでは同じLANの他人からもPCが見える状態になるので、外では
+<code>block</code> に戻すのが無難。</p>
+<h3 id="方法2mullvad-tailscale-同時使用">方法2：Mullvad + Tailscale
+同時使用</h3>
+<p>外出先でもMullvad接続中に
+Tailscale（<code>100.xxx</code>）でSSH・Immich等を使う。 以下の
+<strong>2a と 2b を両方</strong>
+PC（Arch）に設定した状態で動作確認済み。</p>
+<h4 id="a.-tailscaled-を-mullvad-の対象外で起動mullvad-exclude">2a.
+tailscaled を Mullvad の対象外で起動（mullvad-exclude）</h4>
+<p><code>mullvad-exclude</code> 経由で起動したプロセスは Mullvad
+のスプリットトンネル対象になり、その通信はVPNを通らず・キルスイッチにも止められない。そのため、tailscaled
+が通常回線でTailscaleに接続できる。</p>
+<pre class="src"><code>systemctl cat tailscaled | grep ExecStart     # 元のコマンド確認（Archは /usr/sbin/tailscaled）
+
+sudo mkdir -p /etc/systemd/system/tailscaled.service.d
+sudo tee /etc/systemd/system/tailscaled.service.d/override.conf &lt;&lt;&#39;EOF&#39;
+[Service]
+ExecStart=
+ExecStart=/usr/bin/mullvad-exclude /usr/sbin/tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock --port=${PORT} $FLAGS
+EOF
+sudo systemctl daemon-reload
+sudo systemctl restart tailscaled
+systemctl cat tailscaled | grep ExecStart     # 最後の行が mullvad-exclude 付きならOK</code></pre>
+<ul>
+<li>1行目の空の <code>ExecStart=</code>
+は元の設定を打ち消すために必須</li>
+<li><code>sudo systemctl edit tailscaled</code> を使う場合、「### Lines
+below this comment will be
+discarded」より<strong>上</strong>に書かないと「new contents are
+empty」で破棄される → tee で直接書くほうが確実</li>
+<li>元に戻す：<code>sudo rm /etc/systemd/system/tailscaled.service.d/override.conf &amp;&amp; sudo systemctl daemon-reload &amp;&amp; sudo systemctl restart tailscaled</code></li>
+<li>tailscale パッケージ更新後も override.conf
+は残る（パスが変わった場合のみ要修正）</li>
+</ul>
+<h4 id="b.-tailscale宛て通信に目印を付けるnftables">2b.
+Tailscale宛て通信に目印を付ける（nftables）</h4>
+<p>アプリ（ssh等）から 100.xxx
+宛ての通信に、Mullvadが「スプリットトンネル対象（トンネル外）」と判定する目印（<code>ct mark 0x00000f41</code>
+/
+<code>meta mark 0x6d6f6c65</code>）を付けて、キルスイッチを通過させる。2a
+は tailscaled 自身の通信、2b は ssh などアプリから tailscale0
+への通信を通す役割である。</p>
+<p><strong>PC（Arch）で実行</strong>：</p>
+<pre class="src"><code>sudo tee /etc/nftables-mullvad-tailscale.conf &lt;&lt;&#39;EOF&#39;
+table inet mullvad-ts {
+  chain exclude-outgoing {
+    type route hook output priority 0; policy accept;
+    ip daddr 100.64.0.0/10 ct mark set 0x00000f41 meta mark set 0x6d6f6c65;
+    ip6 daddr fd7a:115c:a1e0::/48 ct mark set 0x00000f41 meta mark set 0x6d6f6c65;
+  }
+  chain allow-incoming {
+    type filter hook input priority -100; policy accept;
+    iifname &quot;tailscale0&quot; ct mark set 0x00000f41 meta mark set 0x6d6f6c65;
+  }
+  chain exclude-dns {
+    type filter hook output priority -10; policy accept;
+    ip daddr 100.100.100.100 udp dport 53 ct mark set 0x00000f41 meta mark set 0x6d6f6c65;
+    ip daddr 100.100.100.100 tcp dport 53 ct mark set 0x00000f41 meta mark set 0x6d6f6c65;
+  }
+}
+EOF
+sudo nft -f /etc/nftables-mullvad-tailscale.conf</code></pre>
+<p>起動時に自動適用：</p>
+<pre class="src"><code>sudo tee /etc/systemd/system/mullvad-tailscale.service &lt;&lt;&#39;EOF&#39;
+[Unit]
+Description=Mullvad + Tailscale nft rules
+After=network-online.target mullvad-daemon.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/nft -f /etc/nftables-mullvad-tailscale.conf
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl enable mullvad-tailscale.service</code></pre>
+<ul>
+<li>PCの ufw とは別テーブルなので干渉しない（ufw
+は外向き通信を許可済み）</li>
+</ul>
+<h4 id="確認mullvad接続中に">確認（Mullvad接続中に）</h4>
+<pre class="src"><code>mullvad connect
+tailscale status                  # 自分のPCが offline でなければOK
+sudo nft list tables | grep mullvad-ts
+tailscale ping 100.75.215.10      # pong が返る
+ssh gloomydog@100.75.215.10       # ← LAN IPではなくTailscale IPで</code></pre>
+<p><img src="../img/nas-22.png" alt="" loading="lazy"> ### 時間がたつと Tailscale が
+offline になる場合
+まれに、VRChatなどsteamのオンラインサーバーを利用していると、PCのtailscaleの状態がofflineになることがある。これは、Mullvad
+の再接続（サーバー切替・鍵更新）のタイミングで tailscaled
+の除外/経路が外れるためだと考えられる。
+対処法は、次のコマンドでtailscaleのデーモンを再起動する。</p>
+<pre><code>  sudo systemctl restart tailscaled</code></pre>
+<h3 id="まとめ">まとめ</h3>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>設定</th>
+<th>役割</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mullvad lan set allow</code></td>
+<td>Mullvad中も自宅LAN（192.xxx）に届く</td>
+</tr>
+<tr>
+<td>tailscaled の <code>mullvad-exclude</code></td>
+<td>Mullvad中も Tailscale が online を保つ</td>
+</tr>
+<tr>
+<td>nft <code>mullvad-ts</code> テーブル</td>
+<td>Mullvad中も 100.xxx 宛ての通信が通る</td>
+</tr>
+</tbody>
+</table>
+<h2 id="トラブル-省電力">トラブル： 省電力</h2>
+<p>バックアップは、HDDはアンマウントで、バックアップ時にマウントする方式を取っている。設定は13章のスクリプトを参照。もともと、マウント中のHDDに停止命令を送る<code>hd-idle</code>を利用していたが、利用しているUSB/SATA変換ケーブルは、このコマンドを受け取るとUSBごと切断してしまう。切断後は数秒で、USBの再接続が行われたが、自動マウントは機能しなくなった。そのため、予約したバックアップは失敗した。これを踏まえ、現行のスクリプトで行うことにした(13章参照）。</p>
+<h4 id="切断で壊れた時の復旧手順">切断で壊れた時の復旧手順</h4>
+<pre class="src"><code>sudo umount /mnt/backup 2&gt;/dev/null
+sudo e2fsck -f /dev/disk/by-label/backup     # 修復を聞かれたら y
+sudo mount /mnt/backup
+sudo restic -r /mnt/backup/restic --password-file /root/.restic-pass check
+sudo umount /mnt/backup
+sudo systemctl start nas-backup.service</code></pre>
+<h4 id="動作確認">動作確認</h4>
+<pre class="src"><code>sudo systemctl start nas-backup.service
+sudo journalctl -u nas-backup.service -n 10                 # Finished ... NAS backup
+findmnt /mnt/backup || echo &quot;unmounted OK&quot;
+sudo journalctl -k --since &quot;5 min ago&quot; | grep -iE &#39;sdd|error|Attached&#39; | tail</code></pre>
+<h2 id="トラブル-wi-fi接続の不具合">トラブル： Wi-Fi接続の不具合</h2>
+<p>NASのTailscaleが時々、offlineになりファイルが転送できないことがあった。原因を調べると、ジャンクのwifiカードが故障していた（？）ようで、新しいのに変えたら、治ったと思ったが、一週間ほどしてまた故障したため最終的に有線接続にした。</p>
+<h3 id="経緯">経緯</h3>
+<ol type="1">
+<li><p><strong>症状</strong>：NAS（debian）の Tailscale が時々 offline
+になる</p></li>
+<li><p><strong>dmesg に <code>[UFW BLOCK]</code>
+が大量</strong>にあった。中身はNAS自身が出した通信への返信（本来は通るはず）</p>
+<pre class="src"><code>[UFW BLOCK] IN=wlp0s12f0 OUT= MAC=... SRC=199.xxx DST=192.xxx LEN=60 ... PROTO=TCP SPT=80 DPT=40898 WINDOW=65160 RES=0x00 ACK SYN URGP=0
+[UFW BLOCK] IN=wlp0s12f0 OUT= MAC=... SRC=185.xxx DST=192.xxx LEN=60 ... PROTO=TCP SPT=443 DPT=49056 WINDOW=65160 RES=0x00 ACK SYN URGP=0
+[UFW BLOCK] IN=wlp0s12f0 OUT= MAC=... SRC=219.xxx DST=192.xxx LEN=102 ... PROTO=UDP SPT=53 DPT=36495 LEN=82
+[UFW BLOCK] IN=wlp0s12f0 OUT= MAC=... SRC=192.xxx DST=192.xxx LEN=56 ... PROTO=ICMP TYPE=3 CODE=3 [SRC=192.xxx DST=192.xxx ... PROTO=UDP SPT=58454 DPT=5351 LEN=10 ]</code></pre>
+<ul>
+<li><code>SPT=443/80 ... ACK SYN</code>：HTTPS/HTTP接続先からの応答、<code>SPT=53</code>：プロバイダDNSの応答</li>
+<li>返事が遅すぎてWyse側が既に接続を諦めていた →
+無線の遅延・切断を示す</li>
+<li><code>DPT=5351</code> は Tailscale のNAT-PMP探索で無害</li>
+</ul></li>
+<li><p><strong>コンソールに iwlwifi
+のダンプが流れる</strong>（ファームウェアのクラッシュ）</p>
+<pre class="src"><code>iwlwifi 0000:00:0c.0: 0x00480117 | last host cmd
+iwlwifi 0000:00:0c.0: 0x00000000 | isr status reg
+iwlwifi 0000:00:0c.0: IML/ROM dump:
+iwlwifi 0000:00:0c.0: 0x00002324 | IML/ROM error/state
+iwlwifi 0000:00:0c.0: 0x00000003 | IML/ROM data1
+iwlwifi 0000:00:0c.0: Fseq Registers:
+iwlwifi 0000:00:0c.0: 0x52B1E0D5 | FSEQ_ERROR_CODE
+iwlwifi 0000:00:0c.0: 0x00000000 | FSEQ_TOP_INIT_VERSION
+...
+iwlwifi 0000:00:0c.0: 0x03CF9BC8 | FSEQ_CLASS_TP_VERSION</code></pre></li>
+<li><p><strong>回数を確認</strong> → 起動後約2時間で
+<strong>170回</strong>、約11秒ごとにクラッシュ→再起動を繰り返していた</p>
+<pre class="src"><code>sudo journalctl -k -b | grep -ciE &#39;iwlwifi.*(error|restart)&#39;
+# 170
+sudo journalctl -k -b | grep -iE &#39;Microcode SW error|restart&#39; | tail -5</code></pre>
+<pre class="src"><code>11月 27 14:44:50 debian kernel: ieee80211 phy0: Hardware restart was requested
+11月 27 14:45:01 debian kernel: iwlwifi 0000:00:0c.0: Microcode SW error detected.  Restarting 0x2000000.
+11月 27 14:45:01 debian kernel: ieee80211 phy0: Hardware restart was requested
+11月 27 14:45:12 debian kernel: iwlwifi 0000:00:0c.0: Microcode SW error detected.  Restarting 0x2000000.
+11月 27 14:45:12 debian kernel: ieee80211 phy0: Hardware restart was requested</code></pre></li>
+<li><p><strong>省電力無効化＋ファームウェア更新を試す</strong></p>
+<pre class="src"><code>sudo tee /etc/modprobe.d/iwlwifi-stable.conf &lt;&lt;&#39;EOF&#39;
+options iwlwifi power_save=0 uapsd_disable=1
+options iwlmvm power_scheme=1
+EOF
+sudo apt install -y firmware-iwlwifi
+sudo reboot</code></pre>
+<p>→ 再起動後もルーターへの接続失敗が繰り返された</p>
+<pre><code>iwlwifi 0000:00:0c.0: Not associated and the time event is over already...</code></pre></li>
+<li><p><strong>予備の同型Wi-Fiカードに交換</strong> → 正常に接続</p>
+<pre class="src"><code>$ lspci -nnk | grep -iA3 &#39;network\|wireless&#39;
+00:0c.0 Network controller [0280]: Intel Corporation Gemini Lake PCH CNVi WiFi [8086:31dc] (rev 03)
+        Subsystem: Intel Corporation Device [8086:4234]
+        Kernel driver in use: iwlwifi
+$ ip -br a
+wlp0s12f0        UP             192.xxx ...
+tailscale0       UNKNOWN        100.xxx ...</code></pre>
+<p>同型カード・同じドライバ／ファームウェアのwifiカードに取り替えたことろ、エラー0になった。
+ここから、
+<strong>ソフトではなく旧カードのハード故障</strong>と判断した。ただ、１週間ほどして再び同じエラーが出たので、接続方式を無線から有線に変えた。</p></li>
+</ol>
+<h3 id="確認コマンド再発チェック">確認コマンド（再発チェック）</h3>
+<pre class="src"><code>sudo journalctl -k -b | grep -ciE &#39;iwlwifi.*(error|restart)&#39;     # 0 なら正常
+ip -br a                                                         # wlp0s12f0 に IP があるか</code></pre>
+<h3 id="有線設定">有線設定</h3>
+<p>無線では <code>wlp0s12f0</code> を使い、有線では <code>enp1s0</code> を利用する。デフォルトだと <code>enp1s0</code> は機能していないことが多いので、以下のコマンドで起動させる。</p>
+<ol type="1">
+<li><p>リンク確認（<code>DOWN</code> は「未設定で無効」の場合もある）</p>
+<pre class="src"><code>sudo ip link set enp1s0 up
+ip link show enp1s0     # &lt;...,UP,LOWER_UP&gt; ならケーブル認識OK（NO-CARRIER ならケーブル/ポート確認）</code></pre></li>
+<li><p>有線の設定を追加して有効化</p>
+<pre class="src"><code>sudo tee -a /etc/network/interfaces &lt;&lt;'EOF'
+allow-hotplug enp1s0
+iface enp1s0 inet dhcp
+EOF
+sudo ifup enp1s0
+ip -br a show enp1s0</code></pre></li>
+<li><p>PCから<strong>有線のIPでSSHし直してから</strong>Wi-Fiを止める</p>
+<pre class="src"><code>sudo sed -i -E '/^allow-hotplug wlp0s12f0|^iface wlp0s12f0|[[:space:]]+wpa-(ssid|psk)/ s/^/#/' /etc/network/interfaces
+sudo ifdown wlp0s12f0
+printf 'blacklist iwlmvm\nblacklist iwlwifi\n' | sudo tee /etc/modprobe.d/disable-wifi.conf   # ドライバを読み込まない
+sudo update-initramfs -u
+sudo reboot</code></pre></li>
+</ol>
+<ol start="4" type="1">
+<li><p>確認</p>
+<pre class="src"><code>ip -br a                 # enp1s0 192.168.0.35、wlp0s12f0 は無し
+cat /etc/resolv.conf     # 9.9.9.9 / 149.112.112.112（resolv.conf.head は有線でも有効）
+tailscale status | head -3
+lsblk
+cd ~/immich &amp;&amp; docker compose ps   # 3つとも healthy</code></pre>
+<p><img src="../img/nas-23.png" alt="" loading="lazy">
+画像のように<code>wlp0s12f0</code>が消え<code>enp1s0</code>が<code>UP</code>になっていればよい。</p></li>
+</ol>
+<h2 id="トラブルnvmejmicron-jms583が書き込み中に切断される-uas無効化">トラブル：NVMe（JMicron
+JMS583）が書き込み中に切断される → UAS無効化</h2>
+<p>スマホから Immich
+に写真を大量アップロードしているとエラーが発生し、写真がアプロードできなくなった。調べて見ると、<code>lsblk</code>
+で <code>/mnt/photos</code> が外れていた。 もともと、NVMeのUSBをUAS(USB
+Attached
+SCSI)に設定していたが、大量にファイルを書き込みすると切断されるようで、UASを無効化し、BOT(Bulk-Only
+Transport)に設定した。おそらく、安物のNVMe外付けケースとUASとの相性が悪かったのであろう。</p>
+<p>ログ（<code>sudo journalctl -k -b | grep -iE &#39;sdd|uas|reset|I/O error|EXT4|disconnect&#39;</code>）：</p>
+<pre class="src"><code>kernel: device offline error, dev sdd, sector 227263096 op 0x1:(WRITE) ...
+kernel: Buffer I/O error on device sdd1, logical block 28407630
+kernel: EXT4-fs (sdd1): failed to convert unwritten extents to written extents -- potential data loss!  (inode 7078870, error -5)
+kernel: Aborting journal on device sdd1-8.
+kernel: EXT4-fs (sdd1): Remounting filesystem read-only
+kernel: EXT4-fs (sdd1): unmounting filesystem ...
+kernel: scsi host3: uas
+kernel: sd 3:0:0:0: [sdd] Attached SCSI disk</code></pre>
+<p><code>lsusb</code>：<code>ID 152d:0583 JMicron Technology Corp. ... JMS583Gen 2 to PCIe Gen3x2 Bridge</code></p>
+<p>復旧：</p>
+<pre class="src"><code>cd ~/immich &amp;&amp; docker compose stop
+sudo systemctl stop docker docker.socket     
+sudo umount /mnt/photos
+sudo e2fsck -f /dev/disk/by-label/photos      # 今回はエラーなし（自動マウント時にジャーナル復旧済み）
+sudo mount /mnt/photos
+sudo systemctl start docker
+cd ~/immich &amp;&amp; docker compose up -d</code></pre>
+<p>再発防止（UAS無効化）：</p>
+<pre class="src"><code>echo &#39;options usb-storage quirks=152d:0583:u&#39; | sudo tee /etc/modprobe.d/jms583-no-uas.conf
+sudo update-initramfs -u      # 1〜2分かかる。
+sudo reboot
+# 確認
+lsusb -t | grep -i &#39;usb-storage&#39;                   # Driver=usb-storage
+sudo journalctl -k -b | grep -i &#39;UAS is ignored&#39;   # &quot;UAS is ignored for this device, using usb-storage instead&quot;
+lsblk</code></pre>
+
+  </article>
+  <div class="prompt"><a href="./">$ cd ..</a></div>
+  <footer>&copy; 2026 gloomydog</footer>
+</main>
+</body>
+</html>
