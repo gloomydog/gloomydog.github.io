@@ -97,3 +97,14 @@ article.doc .toc li { margin: 3px 0; }
 article.doc .toc .toc-sub { margin: 3px 0 7px; }
 article.doc .toc a { color: var(--blue); }
 article.doc .toc a:hover { background: var(--blue); color: var(--bg); }
+article.doc .toc p { margin: 0; line-height: 1.9; }
+article.doc td.n, article.doc th.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+article.doc tr.hl td { background: #1a1114; font-weight: 700; }
+article.doc h3 small { color: var(--muted); font-weight: 400; font-size: .78em; margin-left: 6px; }
+article.doc .small { color: var(--muted); font-size: .85rem; }
+article.doc .legend { color: var(--muted); font-size: .85rem; border: 1px solid var(--border); padding: 10px 14px; }
+article.doc .years { line-height: 2; }
+article.doc .years a { display: inline-block; padding: 0 5px; color: var(--blue); }
+article.doc .years a:hover { background: var(--blue); color: var(--bg); }
+article.doc .year { margin-bottom: 32px; }
+article.doc .scroll { overflow-x: auto; }
