@@ -82,8 +82,11 @@ def entries(directory: Path):
         p for p in directory.iterdir()
         if not p.name.startswith(".") and p.name != "index.html"
     ]
-    dirs = sorted((p for p in items if p.is_dir()), key=lambda p: p.name.lower())
-    files = sorted((p for p in items if p.is_file()), key=lambda p: p.name.lower())
+    # newest first (by last content commit); ties fall back to name
+    dirs = sorted((p for p in items if p.is_dir()),
+                  key=lambda p: (-last_content_commit(p)[0], p.name.lower()))
+    files = sorted((p for p in items if p.is_file()),
+                   key=lambda p: (-last_content_commit(p)[0], p.name.lower()))
     return dirs, files
 
 
