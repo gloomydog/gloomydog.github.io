@@ -23,18 +23,48 @@ NEW_COUNT = 3  # how many entries "cat new.txt" shows
 NO_ANNOUNCE = {"projects/APEX.html", "projects/HMTD.html"}
 
 
-def last_modified(path: Path) -> str:
-    """Date of the last commit touching path; falls back to mtime."""
+def _commit_is_css_only(commit: str, path: Path) -> bool:
+    """True if this commit's only change to path is the style.css?v= cache-bust line."""
+    try:
+        diff = subprocess.run(
+            ["git", "show", commit, "--format=", "--", str(path)],
+            cwd=ROOT, capture_output=True, text=True, check=True,
+        ).stdout
+    except Exception:
+        return False
+    changed = [l for l in diff.splitlines()
+               if (l.startswith("+") or l.startswith("-"))
+               and not l.startswith(("+++", "---"))]
+    return bool(changed) and all("style.css?v=" in l for l in changed)
+
+
+def last_content_commit(path: Path):
+    """(ts, date) of the newest commit that changed path beyond the style.css?v= line.
+
+    This keeps a CSS cache-bump from marking an otherwise-unchanged page as updated.
+    """
     try:
         out = subprocess.run(
-            ["git", "log", "-1", "--format=%cs", "--", str(path)],
+            ["git", "log", "--format=%H %ct %cs", "--", str(path)],
             cwd=ROOT, capture_output=True, text=True, check=True,
-        ).stdout.strip()
-        if out:
-            return out
+        ).stdout.strip().splitlines()
     except Exception:
-        pass
-    return datetime.date.fromtimestamp(path.stat().st_mtime).isoformat()
+        out = []
+    for line in out:
+        parts = line.split()
+        if len(parts) >= 3 and not _commit_is_css_only(parts[0], path):
+            return int(parts[1]), parts[2]
+    if out:  # all commits were CSS-only (unlikely) — use the newest
+        parts = out[0].split()
+        if len(parts) >= 3:
+            return int(parts[1]), parts[2]
+    m = int(path.stat().st_mtime)
+    return m, datetime.date.fromtimestamp(m).isoformat()
+
+
+def last_modified(path: Path) -> str:
+    """Date of the last content commit touching path; falls back to mtime."""
+    return last_content_commit(path)[1]
 
 
 def human_size(n: int) -> str:
@@ -206,13 +236,8 @@ def git_times(path: Path):
                                   capture_output=True, text=True, check=True).stdout.split()
         except Exception:
             return []
-    upd = run("-1", "--format=%ct %cs")
     add = run("--diff-filter=A", "--format=%ct %cs")
-    if len(upd) >= 2:
-        u_ts, u_d = int(upd[0]), upd[1]
-    else:
-        m = int(path.stat().st_mtime)
-        u_ts, u_d = m, datetime.date.fromtimestamp(m).isoformat()
+    u_ts, u_d = last_content_commit(path)
     if len(add) >= 2:
         a_ts, a_d = int(add[-2]), add[-1]
     else:
