@@ -1072,7 +1072,7 @@ wlp0s12f0        UP             192.xxx ...
 tailscale0       UNKNOWN        100.xxx ...</code></pre>
 同型カード・同じドライバ／ファームウェアのwifiカードに取り替えたことろ、エラー0になった。
 ここから、
-<strong>ソフトではなく旧カードのハード故障</strong>と判断した。ただ、１週間ほどして再び同じエラーが出たので、接続方式を無線から有線に変えた。</li>
+<strong>ソフトではなく旧カードのハード故障</strong>と判断した。ただ、１週間ほどして再び同じエラーが出たので接続方式を無線から有線に変えた。</li>
 </ol>
 <h3 id="確認コマンド再発チェック">確認コマンド（再発チェック）</h3>
 <pre class="src"><code>sudo journalctl -k -b | grep -ciE &#39;iwlwifi.*(error|restart)&#39;     # 0 なら正常
