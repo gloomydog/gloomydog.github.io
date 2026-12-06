@@ -226,6 +226,14 @@ HDD、毎日3:00）</a>
     </ul></li>
     <li><a href="#15-電源">15. 電源</a>
     </li>
+    <li><a href="#16-pihole">16. Pi-hole（広告ブロックDNS）の導入方法</a>
+    <ul class="toc-sub">
+      <li><a href="#16-install">導入（Debianで実行）</a></li>
+      <li><a href="#16-verify">動作確認</a></li>
+      <li><a href="#16-static-ip">WyseのIPを固定する</a></li>
+      <li><a href="#16-googletv">スマートテレビ（Google TV）の設定</a></li>
+      <li><a href="#16-blocklist">DNSブロックリストの追加</a></li>
+    </ul></li>
     <li><a href="#トラブル-mullvad-vpn接続中にssh接続するには">トラブル： Mullvad
 VPN接続中にssh接続するには</a>
     <ul class="toc-sub">
@@ -862,6 +870,67 @@ DNS」のチェックを外す</li>
 バックアップタイマーは自動起動</li>
 <li>AC Recovery = Power On ならコンセント挿すだけで起動</li>
 </ul>
+<h2 id="16-pihole">16. Pi-hole（広告ブロックDNS）の導入方法</h2>
+<p>広告ブロック機能をNASに導入し、他のPCやスマートTVのIPをNASに向けると、広告ブロック機能を反映させることができる。広告ブロックのDNSとしてAdGuard HomeとPi-holeの2つのサービスが有名であるが、今回はPi-holeを利用することとした。</p>
+<h3 id="16-install">導入（Debianで実行）</h3>
+<pre class="src"><code>sudo ss -tulpn | grep ':53 '      # 53番ポートを使用するので空いているか確認する
+
+mkdir -p ~/pihole &amp;&amp; cd ~/pihole
+cat &gt; docker-compose.yml &lt;&lt;'EOF'
+services:
+  pihole:
+    container_name: pihole
+    image: pihole/pihole:latest
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+      - "8081:80/tcp"          # 管理画面（8080は FileBrowser 用に空けておく）
+    environment:
+      TZ: 'Asia/Tokyo'
+      FTLCONF_webserver_api_password: 'yourpassword'
+      FTLCONF_dns_listeningMode: 'ALL'                    # Docker の bridge では必須（無いとLAN機器に応答しない）
+      FTLCONF_dns_upstreams: '9.9.9.9;149.112.112.112'    # 転送先は Quad9
+    volumes:
+      - ./etc-pihole:/etc/pihole
+    restart: unless-stopped
+EOF
+docker compose up -d
+docker compose ps         # 1〜2分で healthy</code></pre>
+<figure><img src="../img/nas-24.png" alt="Pi-hole コンテナの起動" loading="lazy"></figure>
+<h3 id="16-verify">動作確認</h3>
+<pre class="src"><code>docker run --rm busybox nslookup doubleclick.net 192.xxx # 0.0.0.0 → ブロックOK
+docker run --rm busybox nslookup github.com 192.xxx       # 普通のIP → OK
+docker image rm busybox                                   # 確認後は削除</code></pre>
+<ul>
+<li>管理画面：<code>http://192.xxx:8081/admin</code></li>
+</ul>
+<figure><img src="../img/nas-25.png" alt="Pi-hole 管理画面" loading="lazy"></figure>
+<h3 id="16-static-ip">WyseのIPを固定する</h3>
+<p>スマートTVのDNSが <code>192.xxx</code> 固定になるので、WyseのIPが変わるとテレビがネットに繋がらなくなる。そのため、NASのIPを固定する。</p>
+<pre><code>printf '\ninterface enp1s0\nrequest 192.xxx\n' | sudo tee -a /etc/dhcpcd.conf</code></pre>
+<h3 id="16-googletv">スマートテレビ（Google TV）の設定</h3>
+<p>テレビの現在のIP：<code>192.yyy</code>（設定 → イーサネット で確認）</p>
+<ol type="1">
+<li>ゲートウェイ確認（Wyseで）：<code>ip route | grep default</code> → <code>default via 192.zzz</code></li>
+<li>テレビ：設定 → イーサネット → <strong>IP設定 → 静的</strong>
+<table>
+  <thead><tr><th>項目</th><th>値</th></tr></thead>
+  <tbody>
+    <tr><td>IPアドレス</td><td><code>192.yyy</code></td></tr>
+    <tr><td>ゲートウェイ</td><td><code>192.zzz</code></td></tr>
+    <tr><td>ネットワークプレフィックス長</td><td><code>24</code></td></tr>
+    <tr><td>DNS 1</td><td><strong><code>192.xxx</code></strong></td></tr>
+    <tr><td>DNS 2</td><td>空欄</td></tr>
+  </tbody>
+</table></li>
+<li>管理画面の Query Log に Client <code>192.yyy</code> が出れば設定は成功。
+<figure><img src="../img/nas-26.png" alt="Query Log にテレビのIPが表示される" loading="lazy"></figure></li>
+</ol>
+<h3 id="16-blocklist">DNSブロックリストの追加</h3>
+<p>Pi-holeでブロックリストを強化するには、Lists の URL に Pi-hole 用のDNSブロックリストを追加する。ブロックリストは網羅的な <a href="https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/pro.txt">HaGeZi</a> が良い。</p>
+<figure><img src="../img/nas-27.png" alt="ブロックリストの追加" loading="lazy"></figure>
+<p>リストを追加後、Tools → Update Gravity から Update を押せばリストは反映される。</p>
+<figure><img src="../img/nas-28.png" alt="Update Gravity でリストを反映" loading="lazy"></figure>
 <h2 id="トラブル-mullvad-vpn接続中にssh接続するには">トラブル： Mullvad
 VPN接続中にssh接続するには</h2>
 <p>５章でも説明した様に、VPNを利用しているとsshでNASに接続できない問題に直面した。ここでは、その問題の解決方法を提示する。</p>
