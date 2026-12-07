@@ -36,11 +36,11 @@
   #legend .up { color:var(--up); } #legend .down { color:var(--down); }
   #status { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted); pointer-events:none; }
   footer { margin-top:6px; font-size:11px; color:var(--muted); }
-  #naaimvals { margin-top:18px; overflow-x:auto; font-size:13px; }
+  #naaimvals { margin-top:18px; max-height:1330px; overflow:auto; font-size:13px; }
   #naaimvals table { border-collapse:collapse; width:100%; max-width:480px; }
   #naaimvals th, #naaimvals td { padding:4px 12px; border-bottom:1px solid var(--axis); text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
   #naaimvals th:first-child, #naaimvals td:first-child { text-align:left; }
-  #naaimvals th { color:var(--muted); font-weight:600; font-size:12px; }
+  #naaimvals thead th { position:sticky; top:0; background:var(--bg); color:var(--muted); font-weight:600; font-size:12px; }
   #naaimvals tr.latest td { color:var(--naaim); font-weight:700; }
   #naaimvals td.up { color:var(--up); }
   #naaimvals td.down { color:var(--down); }
@@ -84,7 +84,6 @@
     Drag to pan · Scroll / pinch to zoom · Double-click to reset ·
     Data: NAAIM, Yahoo Finance · Prices as of <span id="updated">–</span>
   </footer>
-  <div class="prompt" style="margin:28px 0 8px"><span class="user">gloomydog</span>:<span class="path">~/projects</span>$ tail naaim.csv</div>
   <div id="naaimvals"></div>
   <div class="prompt" style="margin:24px 0 0"><a href="./">$ cd ..</a></div>
   <footer>&copy; 2026 gloomydog</footer>
@@ -480,8 +479,7 @@ function renderNaaim() {
   var a = S.naaim || [];
   if (!a.length) { el.textContent = ''; return; }
   var out = '<table><thead><tr><th>Week</th><th>NAAIM</th><th>Δ w/w</th></tr></thead><tbody>';
-  var start = Math.max(0, a.length - 20);
-  for (var i = a.length - 1; i >= start; i--) {
+  for (var i = a.length - 1; i >= 0; i--) {
     var r = a[i], prev = i > 0 ? a[i - 1] : null;
     var d = prev ? (r.v - prev.v) : null;
     var cls = d == null ? '' : (d >= 0 ? 'up' : 'down');
