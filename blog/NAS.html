@@ -6,13 +6,25 @@
 <title>NAS | gloomydog</title>
 <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png">
 <link rel="stylesheet" href="../style.css?v=14">
+<style>
+  .langbar { display:flex; margin:4px 0 22px; }
+  .langbar button { font:inherit; font-size:.85rem; padding:4px 16px; background:transparent; color:var(--muted); border:1px solid var(--border); cursor:pointer; }
+  .langbar button + button { border-left:0; }
+  .langbar button.on { background:var(--fg); color:var(--bg); font-weight:700; }
+  main[data-lang="en"] .lang-ja { display:none; }
+  main[data-lang="ja"] .lang-en { display:none; }
+</style>
 </head>
 <body>
-<main>
+<main data-lang="ja">
   <div class="prompt"><span class="user">gloomydog</span>:<span class="path">~/blog</span>$ cat NAS.html</div>
   <article class="doc">
-<h1 id="nasdell-wyse-5070--debian-13">NAS（Dell Wyse 5070 / Debian
+    <h1 id="nasdell-wyse-5070--debian-13">NAS（Dell Wyse 5070 / Debian
 13）</h1>
+    <div class="langbar">
+      <button data-lang="ja" class="on">日本語</button><button data-lang="en">English</button>
+    </div>
+    <div class="lang lang-ja" lang="ja">
 <p>　<img src="../img/nas-1.jpg" />
 アンドロイドで写真を保存していたら、googleの魔の手によって勝手にクラウドに保管され、ほとんどんの写真がデバイスから削除されていた。これは、略奪行為であり、看過することはできない。そこで、big
 techのクラウドに依存しないために自前の<code>NAS(Network-attached storage)</code>を作ることにした。最終目標としては、写真とファイルをどこからでもアップロード可能なNASをつくることである。
@@ -1212,10 +1224,1329 @@ sudo reboot
 lsusb -t | grep -i &#39;usb-storage&#39;                   # Driver=usb-storage
 sudo journalctl -k -b | grep -i &#39;UAS is ignored&#39;   # &quot;UAS is ignored for this device, using usb-storage instead&quot;
 lsblk</code></pre>
+    </div>
+    <div class="lang lang-en" lang="en">
+<p><img src="../img/nas-1.jpg" /></p>
+<p>I had been saving my photos on my Android phone when Google, in its
+grasping way, quietly moved them to its cloud without my consent and
+deleted most of them from my device. This is plunder, and I can't let it
+slide. So I decided to build my own NAS (network-attached storage) that
+doesn't depend on big tech's cloud. My ultimate goal: a NAS where I can
+upload photos and files from anywhere.</p>
+<p>Thanks to the deliberately engineered surge in memory prices, buying
+new hardware is out of reach for a lumpenproletarian like me, so I
+settled for junk. Nothing on AliExpress or Temu was cheap, so I toured
+the junk shops in Akihabara.</p>
+<p>Luckily, I found a Dell thin client (a small-form-factor server) for
+about ¥5,000, and I based my NAS on it. Its CPU is a Celeron soldered to
+the board; I would have preferred a removable one. A Lenovo ThinkCentre
+has a socketed CPU and a fan, but those rarely turn up. As expected, the
+SSD had been pulled from the thin client, and only 4GB of DDR4 remained.
+So I bought a 256GB SATA SSD and 4GB of DDR4 for about ¥3,000 and
+¥1,200. For storage, I reused spare SSDs (SATA and NVMe) and bought used
+HDDs. I got small parts such as adapter cables during AliExpress's Black
+Friday sale. The hardware design turned out easier than I expected.</p>
+<p>For software, I used Debian as the OS, Tailscale for connectivity,
+Immich for photos and videos, and smbclient for file storage. I normally
+use Arch, so I barely knew Debian, but I found it surprisingly easy and
+user-friendly. Along the way, the Wi-Fi card broke and I struggled with
+the VPN setup, but I eventually got the NAS running properly.</p>
+<p>I picked up the rack and other bits at Daiso. Here's what the
+finished build looks like.</p>
+<p><img src="../img/nas-2.jpg" /></p>
+<p>At first I used three HDDs, but they are fairly noisy when running
+around the clock, so I switched to SSDs and kept HDDs only for backups.
+I plan to expand the HDD and SSD capacity later on.</p>
+<p>The finished NAS uses about 2GB of memory during Immich file
+transfers, so 8GB probably wasn't necessary.</p>
+<p>Power draw is about 5W, so the estimated annual electricity cost in
+Tokyo is 5W × 24h × 365d × ¥31/kWh ≈ ¥1,360 — cheaper than paying about
+¥3,000 a year for Google One's 100GB plan.</p>
+<p><img src="../img/nas-3.png" /></p>
+<p>Below is the concrete build process, focused on the software.</p>
+<h2 id="en-configuration">Configuration</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Item</th>
+<th>Details</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Machine</td>
+<td>Dell Wyse 5070 / DDR4 4GB × 2 / internal SATA SSD 256GB (OS)</td>
+</tr>
+<tr class="even">
+<td>OS</td>
+<td>Debian 13 (minimal install)</td>
+</tr>
+<tr class="odd">
+<td>Photos &amp; video</td>
+<td>Immich (:2283) → <code>/mnt/photos</code></td>
+</tr>
+<tr class="even">
+<td>Files</td>
+<td>Samba / FileBrowser Quantum (:8080) → <code>/srv/share</code></td>
+</tr>
+<tr class="odd">
+<td>Backup</td>
+<td>restic → <code>/mnt/backup</code></td>
+</tr>
+<tr class="even">
+<td>Remote access</td>
+<td>Tailscale (no port forwarding)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="en-storage">Storage</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Device</th>
+<th>Disk</th>
+<th>Label</th>
+<th>Mount point</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>sda</td>
+<td>internal SanDisk SATA 256GB</td>
+<td>-</td>
+<td><code>/</code></td>
+<td>OS, Docker, Immich DB</td>
+</tr>
+<tr class="even">
+<td>sdb</td>
+<td>NVMe 256GB (JMicron USB case)</td>
+<td>photos</td>
+<td><code>/mnt/photos</code></td>
+<td>Immich photos &amp; video (no TRIM)</td>
+</tr>
+<tr class="odd">
+<td>sdc</td>
+<td>SanDisk Z400s SATA 256GB (USB)</td>
+<td>files</td>
+<td><code>/srv/share</code></td>
+<td>Samba / FileBrowser</td>
+</tr>
+<tr class="even">
+<td>sdd</td>
+<td>Seagate 2.5" HDD 500GB (USB)</td>
+<td>backup</td>
+<td><code>/mnt/backup</code></td>
+<td>restic backup</td>
+</tr>
+</tbody>
+</table>
+<h2 id="en-cost">Cost</h2>
+<p>Finding a SATA SSD for the Wyse was the hard part. Even this was a
+compromise; had I built it a couple of years ago it would have cost
+about half as much. I also bought a few other things such as an HDD and
+a wired cable, but I left out what I didn't end up using.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Item</th>
+<th>Price (¥)</th>
+<th>Where bought</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Dell Wyse 5070</td>
+<td>5,500</td>
+<td>Shonan Tsusho @ Akihabara</td>
+</tr>
+<tr class="even">
+<td>SSD SATA 256GB for the Wyse</td>
+<td>3,500</td>
+<td>AKIBAJUNKS @ Akihabara</td>
+</tr>
+<tr class="odd">
+<td>DDR4 4GB 3200MHz</td>
+<td>1,800</td>
+<td>PC Koubou @ Akihabara</td>
+</tr>
+<tr class="even">
+<td>2.5 inch HDD (500GB)</td>
+<td>1,200</td>
+<td>Shop Inverse @ Akihabara</td>
+</tr>
+<tr class="odd">
+<td>Wi-Fi antenna</td>
+<td>990</td>
+<td>amazon</td>
+</tr>
+<tr class="even">
+<td>SATA adapter cable × 2</td>
+<td>1,100</td>
+<td>Aliexpress</td>
+</tr>
+<tr class="odd">
+<td>NVMe adapter case</td>
+<td>990</td>
+<td>Aliexpress</td>
+</tr>
+<tr class="even">
+<td>Wired cable</td>
+<td>280</td>
+<td>Aliexpress</td>
+</tr>
+<tr class="odd">
+<td>Total</td>
+<td>15,360</td>
+<td>-</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<nav class="toc">
+  <div class="toc-title">Contents</div>
+  <ul>
+    <li><a href="#en-1-bios-settings-f2-at-boot--f12-for-the-boot-menu">1. BIOS
+settings (F2 at boot / F12 for the boot menu)</a>
+    </li>
+    <li><a href="#en-2-create-the-install-usb">2. Create the install USB</a>
+    </li>
+    <li><a href="#en-3-install-debian">3. Install Debian</a>
+    </li>
+    <li><a href="#en-4-initial-setup-as-root">4. Initial setup (as root)</a>
+    <ul class="toc-sub">
+      <li><a href="#en-change-the-hostname-optional">Change the hostname
+(optional)</a></li>
+    </ul></li>
+    <li><a href="#en-5-ssh">5. SSH</a>
+    </li>
+    <li><a href="#en-6-firewall">6. Firewall</a>
+    </li>
+    <li><a href="#en-7-automatic-security-updates">7. Automatic security updates</a>
+    </li>
+    <li><a href="#en-8-tailscale">8. Tailscale</a>
+    <ul class="toc-sub">
+      <li><a href="#en-dns">DNS</a></li>
+    </ul></li>
+    <li><a href="#en-9-docker">9. Docker</a>
+    </li>
+    <li><a href="#en-10-external-storage">10. External storage</a>
+    <ul class="toc-sub">
+      <li><a href="#en-checking-temperature-and-health-smartmontools">Checking
+temperature and health (smartmontools)</a></li>
+      <li><a href="#en-safely-removing-and-reconnecting-a-usb-disk">Safely removing and
+reconnecting a USB disk</a></li>
+    </ul></li>
+    <li><a href="#en-11-immich-photos--video">11. Immich (photos &amp; video)</a>
+    <ul class="toc-sub">
+      <li><a href="#en-moving-the-storage-location-library--mntphotos">Moving the
+storage location (./library → /mnt/photos)</a></li>
+      <li><a href="#en-usage">Usage</a></li>
+      <li><a href="#en-access-from-a-pc-while-connected-to-mullvad-vpn">Access from a
+PC while connected to Mullvad VPN</a></li>
+      <li><a href="#en-turning-off-machine-learning">Turning off machine learning</a></li>
+    </ul></li>
+    <li><a href="#en-12-samba-file-sharing">12. Samba (file sharing)</a>
+    <ul class="toc-sub">
+      <li><a href="#en-connecting">Connecting</a></li>
+      <li><a href="#en-android-connecting-with-material-files">Android: connecting with
+Material Files</a></li>
+    </ul></li>
+    <li><a href="#en-13-backup-restic--hdd-daily-at-300">13. Backup (restic → HDD,
+daily at 3:00)</a>
+    <ul class="toc-sub">
+      <li><a href="#en-checking-the-backup-status">Checking the backup status</a></li>
+    </ul></li>
+    <li><a href="#en-14-adding-a-user-example-penguin">14. Adding a user (example:
+penguin)</a>
+    <ul class="toc-sub">
+      <li><a href="#en-penguins-pc">penguin's PC</a></li>
+    </ul></li>
+    <li><a href="#en-15-power">15. Power</a>
+    </li>
+    <li><a href="#en-16-installing-pi-hole-ad-blocking-dns">16. Installing Pi-hole
+(ad-blocking DNS)</a>
+    <ul class="toc-sub">
+      <li><a href="#en-install-run-on-debian">Install (run on Debian)</a></li>
+      <li><a href="#en-verify">Verify</a></li>
+      <li><a href="#en-fix-the-wyses-ip">Fix the Wyse's IP</a></li>
+      <li><a href="#en-smart-tv-google-tv-settings">Smart TV (Google TV) settings</a></li>
+      <li><a href="#en-adding-dns-blocklists">Adding DNS blocklists</a></li>
+      <li><a href="#en-cause">Cause</a></li>
+      <li><a href="#en-method-1-allow-lan-access">Method 1: Allow LAN access</a></li>
+      <li><a href="#en-method-2-use-mullvad-and-tailscale-together">Method 2: Use
+Mullvad and Tailscale together</a></li>
+      <li><a href="#en-when-tailscale-goes-offline-after-a-while">When Tailscale goes
+offline after a while</a></li>
+      <li><a href="#en-summary">Summary</a></li>
+    </ul></li>
+    <li><a href="#en-troubleshooting-power-saving">Troubleshooting: power saving</a>
+    </li>
+    <li><a href="#en-troubleshooting-wi-fi-connection-problems">Troubleshooting:
+Wi-Fi connection problems</a>
+    <ul class="toc-sub">
+      <li><a href="#en-what-happened">What happened</a></li>
+      <li><a href="#en-check-commands-recurrence-check">Check commands (recurrence
+check)</a></li>
+      <li><a href="#en-wired-setup">Wired setup</a></li>
+    </ul></li>
+  </ul>
+</nav>
+<h2 id="en-1-bios-settings-f2-at-boot--f12-for-the-boot-menu">1. BIOS
+settings (F2 at boot / F12 for the boot menu)</h2>
+<ul>
+<li>Default admin password: <code>Fireport</code></li>
+<li>Secure Boot → Secure Boot Enable: Off</li>
+<li>System Configuration → USB Configuration: turn on Enable Boot
+Support / USB 3.0 Controller</li>
+<li>General → Boot Sequence: UEFI</li>
+<li>Power Management → AC Recovery: Power On</li>
+<li>Apply → Exit</li>
+</ul>
+<h2 id="en-2-create-the-install-usb">2. Create the install USB</h2>
+<p><img src="../img/nas-4.png" /></p>
+<ul>
+<li>Get the amd64 netinst ISO from debian.org</li>
+<li>Linux: check the USB with <code>lsblk</code> and write to the whole
+device (e.g. <code>sda</code>, not <code>sda1</code>)</li>
+</ul>
+<pre class="src"><code>sudo dd if=debian-*.iso of=/dev/sdX bs=10M status=progress oflag=direct conv=fsync</code></pre>
+<p>The value of <code>bs</code> can be anything.</p>
+<h2 id="en-3-install-debian">3. Install Debian</h2>
+<ul>
+<li>Graphical install</li>
+<li>Hostname: anything / Domain name: blank</li>
+<li>Partitioning: Guided - use entire disk → internal SSD (256GB
+SanDisk) → all files in one partition (do not use encrypted LVM)</li>
+<li>Software selection: <strong>SSH server</strong> and <strong>standard
+system utilities</strong> only</li>
+</ul>
+<h2 id="en-4-initial-setup-as-root">4. Initial setup (as root)</h2>
+<pre class="src"><code>apt update &amp;&amp; apt full-upgrade -y
+apt install -y sudo curl vim ufw unattended-upgrades openssh-server rsync
+usermod -aG sudo gloomydog
+systemctl enable --now ssh</code></pre>
+<h3 id="en-change-the-hostname-optional">Change the hostname
+(optional)</h3>
+<pre class="src"><code>hostnamectl set-hostname nas
+sed -i &#39;s/debian/nas/g&#39; /etc/hosts</code></pre>
+<h2 id="en-5-ssh">5. SSH</h2>
+<p>I normally keep Mullvad VPN on all the time, but while the VPN is up
+you can't SSH into the NAS without extra configuration, so turn the VPN
+off.</p>
+<blockquote>
+<p><strong>If you use a VPN (Mullvad) on the PC side, you won't reach
+the LAN (Connection refused)</strong> → see Troubleshooting.</p>
+</blockquote>
+<p>Connect:</p>
+<pre class="src"><code>ssh gloomydog@192.xxx     # at home
+ssh gloomydog@100.xxx     # away (Tailscale on)</code></pre>
+<p>Register your key (run in the PC's terminal, not over SSH):</p>
+<pre class="src"><code>ssh-keygen -t ed25519
+ssh-copy-id gloomydog@192.xxx # it asks whether to set a password</code></pre>
+<p>Disable password login (run on the NAS over SSH):</p>
+<pre class="src"><code>sudo tee /etc/ssh/sshd_config.d/hardening.conf &lt;&lt;EOF
+PasswordAuthentication no
+PermitRootLogin no
+EOF
+sudo systemctl restart ssh</code></pre>
+<h2 id="en-6-firewall">6. Firewall</h2>
+<p>I chose ufw for the NAS firewall.</p>
+<pre class="src"><code>sudo ufw allow ssh
+sudo ufw allow from 192.xxx to any app Samba
+sudo ufw allow in on tailscale0
+sudo ufw enable</code></pre>
+<h2 id="en-7-automatic-security-updates">7. Automatic security updates</h2>
+<p>Setting this up means you no longer have to log into the NAS just to
+update the OS.</p>
+<pre class="src"><code>sudo dpkg-reconfigure -plow unattended-upgrades</code></pre>
+<h2 id="en-8-tailscale">8. Tailscale</h2>
+<p>On the NAS:</p>
+<pre class="src"><code>curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up
+tailscale ip -4</code></pre>
+<p><img src="../img/nas-5.png" /></p>
+<ul>
+<li>Install on the PC (Arch) the same way and log in with the same
+account</li>
+<li>On the phone, install the Tailscale app and log in with the same
+account</li>
+<li>Admin console <a
+href="https://login.tailscale.com/admin">https://login.tailscale.com/admin</a>
+→ Machines → Debian "…" → <strong>Disable key expiry</strong>. It's done
+when the Debian row shows <code>Expiry disabled</code></li>
+<li>Sharing: Debian "…" → <strong>Share</strong> (the new user logs into
+Tailscale with their own account and approves). Sharing is complete when
+the Debian row shows <code>Shared out +1</code></li>
+</ul>
+<h3 id="en-dns">DNS</h3>
+<ul>
+<li>Admin console DNS: MagicDNS on / Override DNS servers off (Local DNS
+settings) <img src="../img/nas-6.png" /></li>
+<li>Phone can't reach the internet → in the Tailscale app, Settings →
+<strong>turn off Use Tailscale DNS</strong> (connect by IP)</li>
+<li>PC (Arch): <code>/etc/resolv.conf</code> gets rewritten by
+Tailscale. Usually fine as-is. If you don't want Tailscale touching
+DNS:</li>
+</ul>
+<pre class="src"><code>sudo tailscale set --accept-dns=false</code></pre>
+<h2 id="en-9-docker">9. Docker</h2>
+<p>Install Docker on the NAS. It's used by Immich.</p>
+<pre class="src"><code>curl -fsSL https://get.docker.com | sh
+sudo usermod -aG docker gloomydog
+# after logging back in
+docker ps</code></pre>
+<h2 id="en-10-external-storage">10. External storage</h2>
+<p>I used an SSD and a 2.5-inch HDD this time, so SATA/NVMe adapter
+cables were enough. For a 3.5-inch HDD you need a powered adapter cable.
+USB 2.0 can't supply enough current, so connect the adapter to USB 3.0
+(the blue port).</p>
+<pre class="src"><code>lsblk -o NAME,SIZE,MODEL,TRAN,FSTYPE,MOUNTPOINT</code></pre>
+<p><img src="../img/nas-7.png" /></p>
+<pre class="src"><code># check the contents
+sudo mkdir -p /mnt/tmp
+for d in sdb1 sdc1 sdd1; do echo &quot;== $d&quot;; sudo mount /dev/$d /mnt/tmp &amp;&amp; ls /mnt/tmp; sudo umount /mnt/tmp; done</code></pre>
+<p><img src="../img/nas-8.png" /></p>
+<pre class="src"><code># if already ext4 and empty, just set the label (for a new disk: mkfs.ext4 -F -L label /dev/sdX1)
+sudo e2label /dev/sdb1 photos
+sudo e2label /dev/sdc1 files
+sudo e2label /dev/sdd1 backup
 
+# register in fstab (by UUID)
+sudo mkdir -p /mnt/photos /mnt/files /mnt/backup
+for p in &quot;sdb1 photos&quot; &quot;sdc1 files&quot; &quot;sdd1 backup&quot;; do
+  set -- $p
+  echo &quot;UUID=$(sudo blkid -s UUID -o value /dev/$1) /mnt/$2 ext4 defaults,noatime,nofail,x-systemd.device-timeout=60s 0 2&quot; | sudo tee -a /etc/fstab
+done
+sudo systemctl daemon-reload
+sudo mount -a
+df -h</code></pre>
+<p><img src="../img/nas-9.png" /></p>
+<pre class="src"><code># release the 5% reserved blocks (reserved for root; drop it for a data-only disk)
+sudo tune2fs -m 0 /dev/sdb1
+sudo tune2fs -m 0 /dev/sdc1
+sudo tune2fs -m 0 /dev/sdd1
+
+# TRIM (photos is in a JMicron case and unsupported; files is supported)
+sudo fstrim -v /mnt/files
+sudo systemctl enable --now fstrim.timer</code></pre>
+<p><img src="../img/nas-10.png" /></p>
+<p>Note: files is later remounted at <code>/srv/share</code> (chapter
+12).</p>
+<h3 id="en-checking-temperature-and-health-smartmontools">Checking
+temperature and health (smartmontools)</h3>
+<pre class="src"><code>sudo apt install -y smartmontools
+lsblk     # check the sdX assignment (it can change between boots)</code></pre>
+<table>
+<thead>
+<tr class="header">
+<th>Disk</th>
+<th>Command</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>NVMe (JMicron case / photos)</td>
+<td><code>sudo timeout 20 smartctl -a -d sntjmicron /dev/sdb | grep -i temp</code></td>
+</tr>
+<tr class="even">
+<td>SATA SSD (files)</td>
+<td><code>sudo timeout 20 smartctl -a -d sat /dev/sdc</code></td>
+</tr>
+<tr class="odd">
+<td>HDD (backup)</td>
+<td><code>sudo timeout 20 smartctl -A -d sat /dev/sdd | grep -i temp</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Without <code>-d</code></strong>, auto-detection fails and
+you get "hardware error (serious)" or "Unknown USB bridge"</li>
+<li>SATA SSD: healthy if <code>SMART overall-health ... PASSED</code>
+and <code>Reallocated_Sector_Ct</code> / <code>Reported_Uncorrect</code>
+are 0</li>
+<li>NVMe (JMicron) sometimes stops responding to SMART
+(<code>Read NVMe Identify Controller failed</code>)</li>
+<li>Reading an NVMe report: <code>Temperature:</code> is the current
+temperature. If <code>Warning/Critical Comp. Temperature Time</code> is
+0, it has never exceeded the warning temperatures (83/85°C).
+<code>Critical Warning: 0x00</code> means no problems</li>
+<li>Rough guide: ~50°C fine / 50–70°C acceptable / 70°C+ throttling
+range</li>
+<li><strong>Don't use the wrong <code>-d</code> type</strong>: using
+<code>sntjmicron</code> on a SATA SSD makes smartctl hang and triggers a
+USB reset. If it hangs, close the SSH session and reconnect →
+<code>sudo pkill -9 smartctl</code> → check with
+<code>sudo dmesg | tail -20</code> and <code>ls /srv/share</code>. If
+I/O errors persist, <code>sudo reboot</code>.</li>
+</ul>
+<h3 id="en-safely-removing-and-reconnecting-a-usb-disk">Safely removing and
+reconnecting a USB disk</h3>
+<p>If you pull it while mounted, the filesystem can be corrupted, so as
+a rule: <strong>stop the service using it (Docker) → unmount →
+pull.</strong></p>
+<h4 id="en-nvme-photos--immich">NVMe (photos / Immich)</h4>
+<pre class="src"><code>cd ~/immich &amp;&amp; docker compose stop
+sudo umount /mnt/photos
+# pull → wait 5 seconds → plug back in
+lsblk -o NAME,SIZE,MODEL,MOUNTPOINT     # the name (sdX) can change
+sudo mount /mnt/photos                  # it mounts by UUID from fstab, so a changed name is fine
+cd ~/immich &amp;&amp; docker compose start</code></pre>
+<h4 id="en-sata-ssd-files--samba-filebrowser">SATA SSD (files / Samba,
+FileBrowser)</h4>
+<pre class="src"><code>sudo systemctl stop smbd
+docker stop filebrowser 2&gt;/dev/null
+sudo umount /srv/share
+# pull → plug back in
+sudo mount /srv/share
+sudo systemctl start smbd
+docker start filebrowser 2&gt;/dev/null</code></pre>
+<h4 id="en-hdd-backup">HDD (backup)</h4>
+<ul>
+<li>It's usually unmounted, so <strong>as long as a backup isn't running
+you can just pull it</strong></li>
+</ul>
+<pre class="src"><code>findmnt /mnt/backup || echo &quot;unmounted -&gt; safe to pull&quot;
+systemctl is-active nas-backup.service   # if active, a backup is running → wait until it finishes</code></pre>
+<h4 id="en-common">Common</h4>
+<ul>
+<li>If <code>umount</code> says <code>target is busy</code>, find the
+process using it: <code>sudo fuser -vm /mnt/photos</code></li>
+<li>After reconnecting, check <code>sudo dmesg | tail</code> for any
+<code>I/O error</code></li>
+<li>If you're shutting the NAS down, run <code>sudo poweroff</code>
+first and then pull — no procedure needed</li>
+</ul>
+<h2 id="en-11-immich-photos--video">11. Immich (photos &amp; video)</h2>
+<pre class="src"><code>mkdir ~/immich &amp;&amp; cd ~/immich
+wget -O docker-compose.yml https://github.com/immich-app/immich/releases/latest/download/docker-compose.yml
+wget -O .env https://github.com/immich-app/immich/releases/latest/download/example.env
+nano .env
+docker compose up -d
+docker compose ps</code></pre>
+<p><img src="../img/nas-11.png" /></p>
+<p><code>.env</code>:</p>
+<ul>
+<li><code>DB_PASSWORD=</code> random alphanumeric</li>
+<li><code>TZ=Asia/Tokyo</code></li>
+<li><code>UPLOAD_LOCATION=/mnt/photos/library</code></li>
+<li>leave <code>DB_DATA_LOCATION</code> on the internal SSD
+(<code>./postgres</code>)</li>
+</ul>
+<h3 id="en-moving-the-storage-location-library--mntphotos">Moving the
+storage location (./library → /mnt/photos)</h3>
+<pre class="src"><code>cd ~/immich
+docker compose down
+sudo rsync -aHAX --info=progress2 ./library/ /mnt/photos/library/
+# change UPLOAD_LOCATION in .env
+docker compose up -d
+# verify: upload a photo and find the actual file
+sudo find /mnt/photos/library -type f ! -name .immich ! -path &#39;*/thumbs/*&#39;
+sudo rm -rf ~/immich/library</code></pre>
+<ul>
+<li>With Storage Template on, photos are organized under
+<code>library/library/&lt;user&gt;/&lt;year&gt;/&lt;month-day&gt;/</code></li>
+</ul>
+<h3 id="en-usage">Usage</h3>
+<ul>
+<li>Access: <code>http://100.xxx:2283</code></li>
+<li>Phone app: Networking → Automatic URL switching
+<ul>
+<li>home Wi-Fi: <code>http://192.xxx:2283</code></li>
+<li>away: <code>http://100.xxx:2283</code> (Tailscale must be on)</li>
+</ul></li>
+</ul>
+<h3 id="en-access-from-a-pc-while-connected-to-mullvad-vpn">Access from a
+PC while connected to Mullvad VPN</h3>
+<p>At home, use <code>http://192.xxx:2283</code> (the LAN IP) in the
+browser. If you've run <code>mullvad lan set allow</code>, you can open
+it even while connected to Mullvad (see Troubleshooting).</p>
+<h3 id="en-turning-off-machine-learning">Turning off machine learning</h3>
+<p>Immich ships with machine-learning features, but they aren't very
+useful and just eat memory and power, so I turned them off. The Immich
+app has them off by default, but Docker has them on, so here's how to
+disable them.</p>
+<ol type="1">
+<li>App: Administration → Settings → Machine Learning Settings → turn
+off Enable machine learning → Save <img
+src="../img/nas-12.png" /></li>
+<li>Docker: comment out the <code>immich-machine-learning:</code> block
+in <code>docker-compose.yml</code> with <code>#</code> <img
+src="../img/nas-13.png" /></li>
+</ol>
+<pre class="src"><code>cd ~/immich
+docker compose up -d --remove-orphans
+docker stats --no-stream   # confirm immich_machine_learning is gone</code></pre>
+<p><img src="../img/nas-14.png" /></p>
+<h2 id="en-12-samba-file-sharing">12. Samba (file sharing)</h2>
+<pre class="src"><code>sudo apt install -y samba
+sudo groupadd family
+sudo usermod -aG family gloomydog
+sudo mkdir -p /srv/share/common
+sudo chown -R root:family /srv/share/common
+sudo chmod 2775 /srv/share/common
+sudo smbpasswd -a gloomydog # set the Samba password</code></pre>
+<p><code>/etc/samba/smb.conf</code>:</p>
+<ul>
+<li>existing <code>[homes]</code>: <strong>disable it by prefixing every
+line with <code>;</code></strong> <img src="../img/nas-15.png" />
+<img src="../img/nas-16.png" /></li>
+<li>append at the end:</li>
+</ul>
+<pre class="src"><code>[common]
+   path = /srv/share/common
+   valid users = @family
+   read only = no
+   force group = family
+   create mask = 0664
+   directory mask = 2775</code></pre>
+<pre class="src"><code>testparm -s
+sudo systemctl restart smbd</code></pre>
+<p><img src="../img/nas-17.png" /></p>
+<h3
+id="personal-folder-private-on-the-external-ssd-visible-only-to-the-owner">Personal
+folder <code>[private]</code> (on the external SSD, visible only to the
+owner)</h3>
+<p>Append to <code>smb.conf</code>:</p>
+<pre class="src"><code>[private]
+   path = /srv/share/users/%U
+   valid users = %U
+   read only = no
+   create mask = 0600
+   directory mask = 0700</code></pre>
+<pre class="src"><code>sudo mkdir -p /srv/share/users/gloomydog
+sudo chown gloomydog:gloomydog /srv/share/users/gloomydog
+sudo chmod 700 /srv/share/users/gloomydog
+testparm -s &amp;&amp; sudo systemctl restart smbd
+# check that [global] has no stray settings (nothing printed = OK)
+testparm -s 2&gt;/dev/null | sed -n &#39;/\[global\]/,/^\[/p&#39; | grep -E &#39;valid users|create mask|read only&#39;</code></pre>
+<ul>
+<li>Everyone connects to <code>smb://&lt;IP&gt;/private</code> → each
+logged-in user opens their own folder</li>
+</ul>
+<p><img src="../img/nas-18.png" /></p>
+<h3
+id="moving-the-shared-folder-to-the-sata-ssd-mount-directly-at-srvshare">Moving
+the shared folder to the SATA SSD (mount directly at /srv/share)</h3>
+<pre class="src"><code>sudo systemctl stop smbd
+sudo rsync -aHAX /srv/share/ /mnt/files/
+sudo umount /mnt/files
+sudo mv /srv/share /srv/share.old
+sudo mkdir /srv/share
+sudo sed -i &#39;s#/mnt/files #/srv/share #&#39; /etc/fstab
+sudo systemctl daemon-reload
+sudo mount -a
+ls -l /srv/share          # a lost+found means it&#39;s the SSD
+sudo systemctl start smbd
+# after confirming it works
+sudo rm -rf /srv/share.old</code></pre>
+<h3 id="en-connecting">Connecting</h3>
+<ul>
+<li>Linux (Dolphin etc.): <code>smb://100.xxx/common</code></li>
+<li>CLI:
+<code>smbclient //100.xxx/common -U gloomydog -c 'ls'</code></li>
+<li>Windows: <code>\\100.xxx\common</code></li>
+<li>Android: Material Files → Network → SMB</li>
+</ul>
+<h3 id="en-android-connecting-with-material-files">Android: connecting with
+Material Files</h3>
+<p><img
+src="../img/nas-19.png" /></p>
+<ul>
+<li>Settings: top-left menu (≡) → Add storage → SMB server</li>
+</ul>
+<table>
+<thead>
+<tr class="header">
+<th>Item</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Host</td>
+<td><code>100.xxx</code> (or <code>192.xxx</code> at home)</td>
+</tr>
+<tr class="even">
+<td>Port</td>
+<td>blank (445)</td>
+</tr>
+<tr class="odd">
+<td>Path</td>
+<td><strong><code>common</code></strong> (always specify the share name;
+add <code>gloomydog</code> separately for the personal share)</td>
+</tr>
+<tr class="even">
+<td>Authentication</td>
+<td>Password</td>
+</tr>
+<tr class="odd">
+<td>Username</td>
+<td><code>gloomydog</code> (<strong>watch for leading/trailing
+spaces</strong>)</td>
+</tr>
+<tr class="even">
+<td>Password</td>
+<td>the one set with <code>smbpasswd</code> (not the SSH key
+passphrase)</td>
+</tr>
+<tr class="odd">
+<td>Domain</td>
+<td>blank</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>When away, turn on the Tailscale app (Use Tailscale DNS can stay
+off)</li>
+</ul>
+<h2 id="en-13-backup-restic--hdd-daily-at-300">13. Backup (restic → HDD,
+daily at 3:00)</h2>
+<p>I set up the HDD for backups.</p>
+<pre class="src"><code>sudo apt install -y restic
+sudo sh -c &#39;openssl rand -base64 32 &gt; /root/.restic-pass &amp;&amp; chmod 600 /root/.restic-pass&#39;
+sudo restic init --repo /mnt/backup/restic --password-file /root/.restic-pass
+sudo cat /root/.restic-pass    # ← be sure to keep a copy elsewhere (no restore without it)</code></pre>
+<p><code>/usr/local/bin/nas-backup.sh</code> (mount the HDD only during
+backup → unmount → spin down afterwards):</p>
+<pre class="src"><code>#!/bin/sh
+set -e
+export RESTIC_REPOSITORY=/mnt/backup/restic
+export RESTIC_PASSWORD_FILE=/root/.restic-pass
+DISK=/dev/disk/by-id/ata-ST500LM030-1RK17D_C120DX9G
+
+cleanup() {
+  sync
+  umount /mnt/backup 2&gt;/dev/null || true
+  sleep 5
+  hd-idle -t &quot;$DISK&quot; || true
+}
+trap cleanup EXIT
+
+mountpoint -q /mnt/backup || mount /mnt/backup
+mountpoint -q /mnt/backup || { echo &quot;backup disk not mounted&quot;; exit 1; }
+
+restic backup /mnt/photos/library /srv/share /home \
+  --exclude /mnt/photos/library/thumbs \
+  --exclude /home/gloomydog/immich/postgres \
+  --exclude /mnt/photos/library/encoded-video
+restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune</code></pre>
+<ul>
+<li>thumbs / encoded-video can be regenerated, so they're excluded</li>
+<li>The Immich DB itself (postgres) is excluded. Immich dumps the DB to
+<code>library/backups</code> daily, which covers it</li>
+<li><code>trap cleanup EXIT</code>: always unmount → spin down the HDD,
+whether it succeeds or fails</li>
+<li>The <code>/mnt/backup</code> line in fstab is
+<strong><code>noauto</code></strong> (don't mount at boot):</li>
+</ul>
+<pre class="src"><code>sudo sed -i &#39;/\/mnt\/backup/ s/defaults,/defaults,noauto,/&#39; /etc/fstab
+sudo systemctl daemon-reload</code></pre>
+<p>systemd:</p>
+<pre class="src"><code>sudo chmod +x /usr/local/bin/nas-backup.sh
+
+sudo tee /etc/systemd/system/nas-backup.service &lt;&lt;&#39;EOF&#39;
+[Unit]
+Description=NAS backup
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/nas-backup.sh
+EOF
+
+sudo tee /etc/systemd/system/nas-backup.timer &lt;&lt;&#39;EOF&#39;
+[Unit]
+Description=Daily NAS backup
+[Timer]
+OnCalendar=*-*-* 03:00
+Persistent=true
+[Install]
+WantedBy=timers.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now nas-backup.timer</code></pre>
+<h3 id="en-checking-the-backup-status">Checking the backup status</h3>
+<p>The HDD is normally unmounted. <strong>You don't need to mount it to
+check the logs</strong>; mount it only to look at the contents, and
+always unmount afterwards.</p>
+<h4 id="en-1-did-it-succeed-each-day-no-mount-needed">1. Did it succeed
+each day (no mount needed)</h4>
+<pre class="src"><code>systemctl list-timers nas-backup.timer        # LAST around 3:00 this morning, NEXT 3:00 tomorrow
+sudo journalctl -u nas-backup.service --since &quot;3 days ago&quot; | grep -E &#39;Finished|Failed|not mounted|snapshot&#39;</code></pre>
+<ul>
+<li><code>snapshot xxxxxxxx saved</code> →
+<code>Finished nas-backup.service</code> means success</li>
+<li><code>Failed</code> / <code>backup disk not mounted</code> means it
+failed that day</li>
+</ul>
+<p>Actual output (normal):</p>
+<pre class="src"><code>Nov 27 03:00:21 debian nas-backup.sh[101825]: backup disk not mounted          ← HDD disconnected by hd-idle that day (since fixed)
+Nov 27 03:00:21 debian systemd[1]: Failed to start nas-backup.service - NAS backup.
+Nov 27 04:31:49 debian nas-backup.sh[110311]: snapshot ad0053d7 saved          ← re-run manually
+Nov 28 03:03:53 debian nas-backup.sh[70138]: snapshot 4ddaa01a saved
+Nov 28 03:04:02 debian systemd[1]: Finished nas-backup.service - NAS backup.
+Nov 29 03:05:36 debian nas-backup.sh[205057]: snapshot 9666aa03 saved
+Nov 29 03:05:45 debian systemd[1]: Finished nas-backup.service - NAS backup.</code></pre>
+<ul>
+<li>The <code>keep N snapshots</code> list also shows that old ones are
+being pruned (keeping 7 daily, 4 weekly, 6 monthly)</li>
+</ul>
+<h4 id="en-2-list-and-integrity-mount-needed">2. List and integrity (mount
+needed)</h4>
+<pre class="src"><code>alias rs=&#39;sudo restic -r /mnt/backup/restic --password-file /root/.restic-pass&#39;   # handy to add to ~/.bashrc
+
+sudo mount /mnt/backup
+df -h /mnt/backup             # /dev/sdX1 = OK (/dev/sda2 = not mounted). Actual HDD usage
+rs snapshots                  # one more each day, latest around 3:00 this morning
+rs stats --mode raw-data      # real repository size
+rs ls latest | head -50       # contents
+rs check                      # &quot;no errors were found&quot; = OK (monthly)
+sudo umount /mnt/backup       # always unmount</code></pre>
+<h4 id="en-3-restore-test-recommended-monthly">3. Restore test (recommended
+monthly)</h4>
+<pre class="src"><code>sudo mount /mnt/backup
+rs restore latest --target /tmp/restore-test --include /srv/share/common
+ls /tmp/restore-test/srv/share/common    # if files show up, restore works
+sudo rm -rf /tmp/restore-test
+sudo umount /mnt/backup</code></pre>
+<p>Check / restore:</p>
+<pre class="src"><code>sudo systemctl start nas-backup.service
+sudo journalctl -u nas-backup.service -n 20
+sudo restic -r /mnt/backup/restic --password-file /root/.restic-pass snapshots
+sudo restic -r /mnt/backup/restic --password-file /root/.restic-pass restore latest \
+  --target /tmp/restore --include /srv/share/common/filename</code></pre>
+<h2 id="en-14-adding-a-user-example-penguin">14. Adding a user (example:
+penguin)</h2>
+<ol type="1">
+<li><p>Linux + Samba (run on the NAS)</p>
+<pre class="src"><code>sudo adduser --shell /usr/sbin/nologin penguin     # no SSH; file sharing only
+sudo usermod -aG family penguin
+sudo smbpasswd -a penguin
+sudo mkdir -p /srv/share/users/penguin
+sudo chown penguin:penguin /srv/share/users/penguin
+sudo chmod 700 /srv/share/users/penguin</code></pre></li>
+<li><p>Tailscale: admin console Machines → debian "…" →
+<strong>Share</strong> → penguin's email</p>
+<ul>
+<li>penguin logs into the Tailscale app with their own account and
+approves</li>
+<li>in app settings, "Use Tailscale DNS" off</li>
+<li>use Share, not Invite users (penguin sees only the NAS (Debian))
+<img src="../img/nas-20.png" /></li>
+</ul></li>
+<li><p>Immich: Administration → Users → Create user (the email is the
+login ID)</p>
+<ul>
+<li>penguin's app: server URL <code>http://100.xxx:2283</code> → turn
+backup on</li>
+<li>photos are private per user. Sharing is via shared albums / partner
+sharing <img src="../img/nas-21.png" /></li>
+</ul></li>
+<li><p>penguin's phone (Material Files): register two SMB servers</p>
+<table>
+<thead>
+<tr class="header">
+<th>Item</th>
+<th>Shared</th>
+<th>Personal</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Host</td>
+<td><code>100.xxx</code></td>
+<td><code>100.xxx</code></td>
+</tr>
+<tr class="even">
+<td>Path</td>
+<td><code>common</code></td>
+<td><code>private</code></td>
+</tr>
+<tr class="odd">
+<td>Username / Password</td>
+<td>penguin's</td>
+<td>same</td>
+</tr>
+</tbody>
+</table></li>
+<li><p>Check</p>
+<pre class="src"><code>id penguin                    # is it in family
+sudo pdbedit -L              # list of Samba users
+ls -l /srv/share/users       # owner is the user, drwx------</code></pre></li>
+</ol>
+<h3 id="en-penguins-pc">penguin's PC</h3>
+<p><strong>Tailscale</strong> (only if used from outside; not needed if
+only at home)</p>
+<ul>
+<li>install from <a
+href="https://tailscale.com/download">https://tailscale.com/download</a>
+for your OS
+<ul>
+<li>Windows: installer / Linux:
+<code>curl -fsSL https://tailscale.com/install.sh | sh</code> →
+<code>sudo tailscale up</code></li>
+</ul></li>
+<li>log in with <strong>penguin's own account</strong> (same as the
+phone; do not use the admin account)
+<ul>
+<li>the Share is to "penguin's account", so a device logged in with that
+account can see debian</li>
+</ul></li>
+<li>if the internet gets flaky, uncheck "Use Tailscale DNS"</li>
+</ul>
+<p><strong>Photos (Immich)</strong>: in a browser,
+<code>http://100.xxx:2283</code> (at home
+<code>http://192.xxx:2283</code>) → log in with penguin's account</p>
+<p><strong>Files (Samba)</strong></p>
+<table>
+<thead>
+<tr class="header">
+<th>OS</th>
+<th>Shared</th>
+<th>Personal</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Windows</td>
+<td>In Explorer, <code>\\100.xxx\common</code></td>
+<td><code>\\100.xxx\private</code></td>
+</tr>
+<tr class="even">
+<td>Linux</td>
+<td><code>smb://100.xxx/common</code></td>
+<td><code>smb://100.xxx/private</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="en-15-power">15. Power</h2>
+<pre class="src"><code>sudo poweroff</code></pre>
+<ul>
+<li>At boot, SSH / Tailscale / Samba / Immich / FileBrowser / the backup
+timer all start automatically</li>
+<li>With AC Recovery = Power On, it starts just by plugging in the
+power</li>
+</ul>
+<h2 id="en-16-installing-pi-hole-ad-blocking-dns">16. Installing Pi-hole
+(ad-blocking DNS)</h2>
+<p>Add ad-blocking to the NAS and point other PCs and smart TVs at the
+NAS's IP, and the ad blocking applies to them too. AdGuard Home and
+Pi-hole are the two well-known ad-blocking DNS services; I went with
+Pi-hole this time.</p>
+<h3 id="en-install-run-on-debian">Install (run on Debian)</h3>
+<pre class="src"><code>sudo ss -tulpn | grep &#39;:53 &#39;      # port 53 is used, so check it&#39;s free
+
+mkdir -p ~/pihole &amp;&amp; cd ~/pihole
+cat &gt; docker-compose.yml &lt;&lt;&#39;EOF&#39;
+services:
+  pihole:
+    container_name: pihole
+    image: pihole/pihole:latest
+    ports:
+      - &quot;53:53/tcp&quot;
+      - &quot;53:53/udp&quot;
+      - &quot;8081:80/tcp&quot;          # admin page (leave 8080 for FileBrowser)
+    environment:
+      TZ: &#39;Asia/Tokyo&#39;
+      FTLCONF_webserver_api_password: &#39;yourpassword&#39;
+      FTLCONF_dns_listeningMode: &#39;ALL&#39;                    # required on Docker&#39;s bridge (won&#39;t answer LAN devices without it)
+      FTLCONF_dns_upstreams: &#39;9.9.9.9;149.112.112.112&#39;    # forward to Quad9
+    volumes:
+      - ./etc-pihole:/etc/pihole
+    restart: unless-stopped
+EOF
+docker compose up -d
+docker compose ps         # healthy in 1–2 minutes</code></pre>
+<p><img src="../img/nas-22.png" /></p>
+<h3 id="en-verify">Verify</h3>
+<pre class="src"><code>docker run --rm busybox nslookup doubleclick.net 192.xxx # 0.0.0.0 → blocked, OK
+docker run --rm busybox nslookup github.com 192.xxx       # a normal IP → OK
+docker image rm busybox                                   # delete after checking</code></pre>
+<ul>
+<li>Admin page: <code>http://192.xxx:8081/admin</code></li>
+</ul>
+<p><img src="../img/nas-23.png" /></p>
+<h3 id="en-fix-the-wyses-ip">Fix the Wyse's IP</h3>
+<p>The smart TV's DNS is pinned to <code>192.xxx</code>, so if the
+Wyse's IP changes the TV loses internet. So fix the NAS's IP.</p>
+<pre class="src"><code>printf &#39;\ninterface enp1s0\nrequest 192.xxx\n&#39; | sudo tee -a /etc/dhcpcd.conf</code></pre>
+<h3 id="en-smart-tv-google-tv-settings">Smart TV (Google TV) settings</h3>
+<p>The TV's current IP: <code>192.yyy</code> (check under Settings →
+Ethernet)</p>
+<ol type="1">
+<li><p>Check the gateway (on the Wyse):
+<code>ip route | grep default</code> →
+<code>default via 192.zzz</code></p></li>
+<li><p>TV: Settings → Ethernet → <strong>IP settings →
+Static</strong></p>
+<table>
+<thead>
+<tr class="header">
+<th>Item</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>IP address</td>
+<td><code>192.yyy</code></td>
+</tr>
+<tr class="even">
+<td>Gateway</td>
+<td><code>192.zzz</code></td>
+</tr>
+<tr class="odd">
+<td>Network prefix length</td>
+<td><code>24</code></td>
+</tr>
+<tr class="even">
+<td>DNS 1</td>
+<td><strong><code>192.xxx</code></strong></td>
+</tr>
+<tr class="odd">
+<td>DNS 2</td>
+<td>blank</td>
+</tr>
+</tbody>
+</table></li>
+<li><p>If the TV's client <code>192.yyy</code> shows up in the admin
+Query Log, it worked. <img src="../img/nas-24.png" /></p></li>
+</ol>
+<h3 id="en-adding-dns-blocklists">Adding DNS blocklists</h3>
+<p>To strengthen Pi-hole's blocking, add a Pi-hole DNS blocklist under
+the Lists URL. The comprehensive <a
+href="https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/pro.txt">HaGeZi</a>
+list is a good one.</p>
+<p><img src="../img/nas-25.png" /></p>
+<p>After adding the list, press Update from Tools → Update Gravity to
+apply it.</p>
+<p><img src="../img/nas-26.png" /></p>
+<h2
+id="troubleshooting-ssh-while-connected-to-mullvad-vpn">Troubleshooting:
+SSH while connected to Mullvad VPN</h2>
+<p>As mentioned in chapter 5, I ran into the problem that you can't SSH
+into the NAS while using a VPN. Here's how I solved it.</p>
+<h3 id="en-cause">Cause</h3>
+<p>While connected to Mullvad VPN, it <strong>forces all traffic through
+the VPN tunnel</strong> and uses its own firewall (nftables) to
+<strong>block traffic outside the tunnel</strong> (a kill switch). As a
+result, traffic to the home LAN is also blocked or routed elsewhere,
+giving <code>Connection refused</code> or timeouts. Traffic to
+Tailscale's address range is blocked the same way.</p>
+<h3 id="en-method-1-allow-lan-access">Method 1: Allow LAN access</h3>
+<pre class="src"><code>mullvad lan set allow       # allow
+mullvad lan get             # check status
+mullvad lan set block       # revert</code></pre>
+<p>This tells Mullvad's firewall to allow traffic to private address
+ranges as an exception. LAN traffic goes directly without passing
+through the tunnel. Now you can <code>ssh gloomydog@192.xxx</code> even
+while connected to Mullvad. But it only works <strong>while you're on
+the home LAN</strong>; away from home the LAN IP is unreachable. Also,
+on public Wi-Fi others on the same LAN can see your PC, so it's safer to
+set it back to <code>block</code> when out.</p>
+<h3 id="en-method-2-use-mullvad-and-tailscale-together">Method 2: Use
+Mullvad and Tailscale together</h3>
+<p>Use Tailscale (<code>100.xxx</code>) for SSH, Immich, etc. while
+connected to Mullvad, even away from home. I've confirmed this works
+with <strong>both 2a and 2b</strong> set up on the PC (Arch).</p>
+<h4 id="en-2a-start-tailscaled-outside-mullvads-scope-mullvad-exclude">2a.
+Start tailscaled outside Mullvad's scope (mullvad-exclude)</h4>
+<p>A process started via <code>mullvad-exclude</code> becomes a Mullvad
+split-tunnel target, so its traffic bypasses the VPN and isn't stopped
+by the kill switch. That lets tailscaled connect to Tailscale over the
+normal route.</p>
+<pre class="src"><code>systemctl cat tailscaled | grep ExecStart     # check the original command (Arch: /usr/sbin/tailscaled)
+
+sudo mkdir -p /etc/systemd/system/tailscaled.service.d
+sudo tee /etc/systemd/system/tailscaled.service.d/override.conf &lt;&lt;&#39;EOF&#39;
+[Service]
+ExecStart=
+ExecStart=/usr/bin/mullvad-exclude /usr/sbin/tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock --port=${PORT} $FLAGS
+EOF
+sudo systemctl daemon-reload
+sudo systemctl restart tailscaled
+systemctl cat tailscaled | grep ExecStart     # OK if the last line has mullvad-exclude</code></pre>
+<ul>
+<li>The empty <code>ExecStart=</code> on the first line is required to
+clear the original setting</li>
+<li>If you use <code>sudo systemctl edit tailscaled</code>, write
+<strong>above</strong> the "### Lines below this comment will be
+discarded" line or it's dropped as "new contents are empty" → writing
+directly with tee is more reliable</li>
+<li>override.conf survives tailscale package updates (only needs editing
+if the path changes)</li>
+<li>To revert:
+<code>sudo rm /etc/systemd/system/tailscaled.service.d/override.conf &amp;&amp; sudo systemctl daemon-reload &amp;&amp; sudo systemctl restart tailscaled</code></li>
+</ul>
+<h4 id="en-2b-mark-traffic-bound-for-tailscale-nftables">2b. Mark traffic
+bound for Tailscale (nftables)</h4>
+<p>Mark traffic from apps (ssh etc.) to <code>100.xxx</code> with the
+tag Mullvad treats as a split-tunnel target (outside the tunnel)
+(<code>ct mark 0x00000f41</code> / <code>meta mark 0x6d6f6c65</code>) so
+it passes the kill switch. 2a handles tailscaled's own traffic; 2b
+handles traffic from apps like ssh to tailscale0.</p>
+<p><strong>Run on the PC (Arch)</strong>:</p>
+<pre class="src"><code>sudo tee /etc/nftables-mullvad-tailscale.conf &lt;&lt;&#39;EOF&#39;
+table inet mullvad-ts {
+  chain exclude-outgoing {
+    type route hook output priority 0; policy accept;
+    ip daddr 100.64.0.0/10 ct mark set 0x00000f41 meta mark set 0x6d6f6c65;
+    ip6 daddr fd7a:115c:a1e0::/48 ct mark set 0x00000f41 meta mark set 0x6d6f6c65;
+  }
+  chain allow-incoming {
+    type filter hook input priority -100; policy accept;
+    iifname &quot;tailscale0&quot; ct mark set 0x00000f41 meta mark set 0x6d6f6c65;
+  }
+  chain exclude-dns {
+    type filter hook output priority -10; policy accept;
+    ip daddr 100.100.100.100 udp dport 53 ct mark set 0x00000f41 meta mark set 0x6d6f6c65;
+    ip daddr 100.100.100.100 tcp dport 53 ct mark set 0x00000f41 meta mark set 0x6d6f6c65;
+  }
+}
+EOF
+sudo nft -f /etc/nftables-mullvad-tailscale.conf
+</code></pre>
+<p>Apply automatically at boot:</p>
+<pre class="src"><code>sudo tee /etc/systemd/system/mullvad-tailscale.service &lt;&lt;&#39;EOF&#39;
+[Unit]
+Description=Mullvad + Tailscale nft rules
+After=network-online.target mullvad-daemon.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/nft -f /etc/nftables-mullvad-tailscale.conf
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl enable mullvad-tailscale.service</code></pre>
+<ul>
+<li>It's a separate table from the PC's ufw, so there's no conflict (ufw
+already allows outgoing traffic)</li>
+</ul>
+<h4 id="en-check-while-connected-to-mullvad">Check (while connected to
+Mullvad)</h4>
+<pre class="src"><code>mullvad connect
+tailscale status                  # OK if your PC isn&#39;t offline
+sudo nft list tables | grep mullvad-ts
+tailscale ping 100.75.215.10      # a pong comes back
+ssh gloomydog@100.75.215.10       # ← with the Tailscale IP, not the LAN IP</code></pre>
+<p><img src="../img/nas-27.png" /></p>
+<h3 id="en-when-tailscale-goes-offline-after-a-while">When Tailscale goes
+offline after a while</h3>
+<p>Occasionally, while using Steam online servers such as VRChat, the
+PC's Tailscale status goes offline. This is likely because Mullvad's
+reconnection (server switch / key renewal) drops tailscaled's
+exclusion/route. The fix is to restart the Tailscale daemon:</p>
+<pre class="src"><code>sudo systemctl restart tailscaled</code></pre>
+<h3 id="en-summary">Summary</h3>
+<table>
+<thead>
+<tr class="header">
+<th>Setting</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>mullvad lan set allow</code></td>
+<td>reach the home LAN (192.xxx) even on Mullvad</td>
+</tr>
+<tr class="even">
+<td>tailscaled's <code>mullvad-exclude</code></td>
+<td>keep Tailscale online even on Mullvad</td>
+</tr>
+<tr class="odd">
+<td>nft <code>mullvad-ts</code> table</td>
+<td>let traffic to 100.xxx pass even on Mullvad</td>
+</tr>
+</tbody>
+</table>
+<h2 id="en-troubleshooting-power-saving">Troubleshooting: power saving</h2>
+<p>For backups I unmount the HDD and mount it only during the backup.
+See the chapter 13 script. Originally I used <code>hd-idle</code>, which
+sends a spin-down command to a mounted HDD, but the USB/SATA adapter
+cable I use disconnects the whole USB when it receives that command. It
+reconnected within a few seconds, but automatic mounting stopped
+working, so the scheduled backup failed. Given that, I switched to the
+current script (see chapter 13).</p>
+<h4 id="en-recovery-when-a-disconnect-corrupts-things">Recovery when a
+disconnect corrupts things</h4>
+<pre class="src"><code>sudo umount /mnt/backup 2&gt;/dev/null
+sudo e2fsck -f /dev/disk/by-label/backup     # answer y if asked to repair
+sudo mount /mnt/backup
+sudo restic -r /mnt/backup/restic --password-file /root/.restic-pass check
+sudo umount /mnt/backup
+sudo systemctl start nas-backup.service</code></pre>
+<h4 id="en-check-that-it-works">Check that it works</h4>
+<pre class="src"><code>sudo systemctl start nas-backup.service
+sudo journalctl -u nas-backup.service -n 10                 # Finished ... NAS backup
+findmnt /mnt/backup || echo &quot;unmounted OK&quot;
+sudo journalctl -k --since &quot;5 min ago&quot; | grep -iE &#39;sdd|error|Attached&#39; | tail</code></pre>
+<h2 id="en-troubleshooting-wi-fi-connection-problems">Troubleshooting:
+Wi-Fi connection problems</h2>
+<p>The NAS's Tailscale would occasionally go offline and files couldn't
+be transferred. Investigating, it turned out the junk Wi-Fi card was
+faulty (?); I replaced it with a new one and thought it was fixed, but
+about a week later it broke again, so I switched to a wired connection
+in the end.</p>
+<h3 id="en-what-happened">What happened</h3>
+<ol type="1">
+<li><strong>Symptom</strong>: the NAS (debian)'s Tailscale goes offline
+from time to time</li>
+<li><strong>dmesg was full of <code>[UFW BLOCK]</code></strong>. These
+were replies to the NAS's own traffic (which should normally pass)
+<pre class="src"><code>[UFW BLOCK] IN=wlp0s12f0 OUT= MAC=... SRC=199.xxx DST=192.xxx LEN=60 ... PROTO=TCP SPT=80 DPT=40898 WINDOW=65160 RES=0x00 ACK SYN URGP=0
+[UFW BLOCK] IN=wlp0s12f0 OUT= MAC=... SRC=185.xxx DST=192.xxx LEN=60 ... PROTO=TCP SPT=443 DPT=49056 WINDOW=65160 RES=0x00 ACK SYN URGP=0
+[UFW BLOCK] IN=wlp0s12f0 OUT= MAC=... SRC=219.xxx DST=192.xxx LEN=102 ... PROTO=UDP SPT=53 DPT=36495 LEN=82
+[UFW BLOCK] IN=wlp0s12f0 OUT= MAC=... SRC=192.xxx DST=192.xxx LEN=56 ... PROTO=ICMP TYPE=3 CODE=3 [SRC=192.xxx DST=192.xxx ... PROTO=UDP SPT=58454 DPT=5351 LEN=10 ]</code></pre>
+<ul>
+<li><code>SPT=443/80 ... ACK SYN</code>: responses from HTTPS/HTTP
+hosts; <code>SPT=53</code>: responses from the provider's DNS</li>
+<li>the replies were so late that the Wyse had already given up the
+connection → indicates wireless lag/dropouts</li>
+<li><code>DPT=5351</code> is Tailscale's NAT-PMP discovery and
+harmless</li>
+</ul></li>
+<li><strong>The console showed iwlwifi dumps</strong> (firmware crashes)
+<pre class="src"><code>iwlwifi 0000:00:0c.0: 0x00480117 | last host cmd
+iwlwifi 0000:00:0c.0: 0x00000000 | isr status reg
+iwlwifi 0000:00:0c.0: IML/ROM dump:
+iwlwifi 0000:00:0c.0: 0x00002324 | IML/ROM error/state
+iwlwifi 0000:00:0c.0: 0x00000003 | IML/ROM data1
+iwlwifi 0000:00:0c.0: Fseq Registers:
+iwlwifi 0000:00:0c.0: 0x52B1E0D5 | FSEQ_ERROR_CODE
+iwlwifi 0000:00:0c.0: 0x00000000 | FSEQ_TOP_INIT_VERSION
+...
+iwlwifi 0000:00:0c.0: 0x03CF9BC8 | FSEQ_CLASS_TP_VERSION</code></pre></li>
+<li><strong>Counted the occurrences</strong> → about <strong>170
+times</strong> in ~2 hours after boot, crashing and restarting roughly
+every 11 seconds
+<pre class="src"><code>sudo journalctl -k -b | grep -ciE &#39;iwlwifi.*(error|restart)&#39;
+# 170
+sudo journalctl -k -b | grep -iE &#39;Microcode SW error|restart&#39; | tail -5</code></pre>
+<pre class="src"><code>Nov 27 14:44:50 debian kernel: ieee80211 phy0: Hardware restart was requested
+Nov 27 14:45:01 debian kernel: iwlwifi 0000:00:0c.0: Microcode SW error detected.  Restarting 0x2000000.
+Nov 27 14:45:01 debian kernel: ieee80211 phy0: Hardware restart was requested
+Nov 27 14:45:12 debian kernel: iwlwifi 0000:00:0c.0: Microcode SW error detected.  Restarting 0x2000000.
+Nov 27 14:45:12 debian kernel: ieee80211 phy0: Hardware restart was requested</code></pre></li>
+<li><strong>Tried disabling power saving + updating firmware</strong>
+<pre class="src"><code>sudo tee /etc/modprobe.d/iwlwifi-stable.conf &lt;&lt;&#39;EOF&#39;
+options iwlwifi power_save=0 uapsd_disable=1
+options iwlmvm power_scheme=1
+EOF
+sudo apt install -y firmware-iwlwifi
+sudo reboot</code></pre>
+→ after rebooting it still kept failing to connect to the router
+<pre class="src"><code>iwlwifi 0000:00:0c.0: Not associated and the time event is over already...</code></pre></li>
+<li><strong>Swapped in a spare card of the same model</strong> →
+connected normally
+<pre class="src"><code>$ lspci -nnk | grep -iA3 &#39;network\|wireless&#39;
+00:0c.0 Network controller [0280]: Intel Corporation Gemini Lake PCH CNVi WiFi [8086:31dc] (rev 03)
+        Subsystem: Intel Corporation Device [8086:4234]
+        Kernel driver in use: iwlwifi
+$ ip -br a
+wlp0s12f0        UP             192.xxx ...
+tailscale0       UNKNOWN        100.xxx ...</code></pre>
+After swapping in a same-model card with the same driver/firmware, the
+errors dropped to 0. From this I concluded it was <strong>a hardware
+fault in the old card, not software</strong>. However, about a week
+later the same error came back, so I switched from wireless to
+wired.</li>
+</ol>
+<h3 id="en-check-commands-recurrence-check">Check commands (recurrence
+check)</h3>
+<pre class="src"><code>sudo journalctl -k -b | grep -ciE &#39;iwlwifi.*(error|restart)&#39;     # 0 is normal
+ip -br a                                                         # does wlp0s12f0 have an IP</code></pre>
+<h3 id="en-wired-setup">Wired setup</h3>
+<p>Wireless uses <code>wlp0s12f0</code>, while wired uses
+<code>enp1s0</code>. By default <code>enp1s0</code> is often not
+working, so bring it up with these commands.</p>
+<ol type="1">
+<li>Check the link (<code>DOWN</code> can also just mean "not
+configured, disabled")
+<pre class="src"><code>sudo ip link set enp1s0 up
+ip link show enp1s0     # &lt;...,UP,LOWER_UP&gt; means the cable is detected (NO-CARRIER → check the cable/port)</code></pre></li>
+<li>Add and enable the wired config
+<pre class="src"><code>sudo tee -a /etc/network/interfaces &lt;&lt;&#39;EOF&#39;
+allow-hotplug enp1s0
+iface enp1s0 inet dhcp
+EOF
+sudo ifup enp1s0
+ip -br a show enp1s0</code></pre></li>
+<li>From the PC, <strong>SSH back in over the wired IP first</strong>,
+then stop Wi-Fi
+<pre class="src"><code>sudo sed -i -E &#39;/^allow-hotplug wlp0s12f0|^iface wlp0s12f0|^[[:space:]]+wpa-(ssid|psk)/ s/^/#/&#39; /etc/network/interfaces
+sudo ifdown wlp0s12f0
+printf &#39;blacklist iwlmvm\nblacklist iwlwifi\n&#39; | sudo tee /etc/modprobe.d/disable-wifi.conf   # don&#39;t load the driver
+sudo update-initramfs -u
+sudo reboot</code></pre></li>
+<li>Verify
+<pre class="src"><code>ip -br a                 # enp1s0 192.168.0.35, no wlp0s12f0
+cat /etc/resolv.conf     # 9.9.9.9 / 149.112.112.112 (resolv.conf.head applies on wired too)
+tailscale status | head -3
+lsblk
+cd ~/immich &amp;&amp; docker compose ps   # all three healthy</code></pre>
+<img src="../img/nas-28.png" /> As in the image,
+<code>wlp0s12f0</code> is gone and <code>enp1s0</code> is
+<code>UP</code> — that's what you want.</li>
+</ol>
+<h2
+id="troubleshooting-nvme-jmicron-jms583-disconnects-during-writes--disable-uas">Troubleshooting:
+NVMe (JMicron JMS583) disconnects during writes → disable UAS</h2>
+<p>While uploading a large batch of photos to Immich from the phone,
+errors started and uploads stopped. Looking into it,
+<code>/mnt/photos</code> had dropped out in <code>lsblk</code>. The
+NVMe's USB was set to UAS (USB Attached SCSI), but it seems to
+disconnect during heavy writes, so I disabled UAS and set it to BOT
+(Bulk-Only Transport). The cheap NVMe enclosure probably just doesn't
+get along with UAS.</p>
+<p>Log
+(<code>sudo journalctl -k -b | grep -iE 'sdd|uas|reset|I/O error|EXT4|disconnect'</code>):</p>
+<pre class="src"><code>kernel: device offline error, dev sdd, sector 227263096 op 0x1:(WRITE) ...
+kernel: Buffer I/O error on device sdd1, logical block 28407630
+kernel: EXT4-fs (sdd1): failed to convert unwritten extents to written extents -- potential data loss!  (inode 7078870, error -5)
+kernel: Aborting journal on device sdd1-8.
+kernel: EXT4-fs (sdd1): Remounting filesystem read-only
+kernel: EXT4-fs (sdd1): unmounting filesystem ...
+kernel: scsi host3: uas
+kernel: sd 3:0:0:0: [sdd] Attached SCSI disk</code></pre>
+<p><code>lsusb</code>:
+<code>ID 152d:0583 JMicron Technology Corp. ... JMS583Gen 2 to PCIe Gen3x2 Bridge</code></p>
+<p>Recovery:</p>
+<pre class="src"><code>cd ~/immich &amp;&amp; docker compose stop
+sudo systemctl stop docker docker.socket
+sudo umount /mnt/photos
+sudo e2fsck -f /dev/disk/by-label/photos      # no errors this time (journal recovered on auto-mount)
+sudo mount /mnt/photos
+sudo systemctl start docker
+cd ~/immich &amp;&amp; docker compose up -d</code></pre>
+<p>Prevention (disable UAS):</p>
+<pre class="src"><code>echo &#39;options usb-storage quirks=152d:0583:u&#39; | sudo tee /etc/modprobe.d/jms583-no-uas.conf
+sudo update-initramfs -u      # takes 1–2 minutes
+sudo reboot
+# verify
+lsusb -t | grep -i &#39;usb-storage&#39;                   # Driver=usb-storage
+sudo journalctl -k -b | grep -i &#39;UAS is ignored&#39;   # &quot;UAS is ignored for this device, using usb-storage instead&quot;
+lsblk</code></pre>
+
+    </div>
   </article>
   <div class="prompt"><a href="./">$ cd ..</a></div>
   <footer>&copy; 2026 gloomydog</footer>
 </main>
+<script>
+(function () {
+  var main = document.querySelector('main');
+  var btns = document.querySelectorAll('.langbar button');
+  function set(l) {
+    main.setAttribute('data-lang', l);
+    btns.forEach(function (b) { b.classList.toggle('on', b.dataset.lang === l); });
+    try { localStorage.setItem('nas-lang', l); } catch (e) {}
+  }
+  btns.forEach(function (b) { b.addEventListener('click', function () { set(b.dataset.lang); }); });
+  var saved = null; try { saved = localStorage.getItem('nas-lang'); } catch (e) {}
+  set(saved === 'en' ? 'en' : 'ja');
+})();
+</script>
 </body>
 </html>
