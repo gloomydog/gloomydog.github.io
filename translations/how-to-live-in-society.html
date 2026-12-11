@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to Live in This Society | gloomydog</title>
+<link rel="icon" type="image/png" sizes="96x96" href="/favicon.png">
+<link rel="stylesheet" href="../style.css?v=14">
+<style>
+  .meta { color:var(--muted); font-size:.85rem; margin:-4px 0 16px; }
+  .viewbar { display:flex; margin:4px 0 24px; }
+  .viewbar button { font:inherit; font-size:.85rem; padding:4px 16px; background:transparent; color:var(--muted); border:1px solid var(--border); cursor:pointer; }
+  .viewbar button + button { border-left:0; }
+  .viewbar button.on { background:var(--fg); color:var(--bg); font-weight:700; }
+  main[data-view="orig"] .tr-ja { display:none; }
+  main[data-view="ja"] .tr-orig { display:none; }
+  main[data-view="both"] .cols { display:grid; grid-template-columns:1fr 1fr; gap:28px; align-items:start; }
+  @media (max-width:760px) { main[data-view="both"] .cols { grid-template-columns:1fr; gap:0; } }
+  .cols section h2 { font-size:.95rem; color:var(--muted); font-weight:600; border:0; margin:0 0 10px; padding:0; }
+</style>
+</head>
+<body>
+<main data-view="both">
+  <div class="prompt"><span class="user">gloomydog</span>:<span class="path">~/translations</span>$ cat how-to-live-in-society.html</div>
+  <article class="doc">
+    <h1>How to Live in This Society</h1>
+    <p class="meta">原題: How to Live in This Society ／ 著者: xxx ／ 出典: <a href="#">（原文URL）</a></p>
+    <div class="viewbar">
+      <button data-view="both" class="on">両方</button><button data-view="orig">原文</button><button data-view="ja">日本語</button>
+    </div>
+    <div class="cols">
+      <section class="tr-orig" lang="en">
+        <h2>Original</h2>
+        <p>(Paste the original text here, one paragraph per &lt;p&gt;.)</p>
+        <p>Second paragraph…</p>
+      </section>
+      <section class="tr-ja" lang="ja">
+        <h2>日本語訳</h2>
+        <p>（ここに日本語訳を段落ごとに貼る。）</p>
+        <p>第二段落…</p>
+      </section>
+    </div>
+  </article>
+  <div class="prompt"><a href="/projects/translation.html">$ cd ..</a></div>
+  <footer>&copy; 2026 gloomydog</footer>
+</main>
+<script>
+(function () {
+  var main = document.querySelector('main');
+  var btns = document.querySelectorAll('.viewbar button');
+  function set(v) {
+    main.setAttribute('data-view', v);
+    btns.forEach(function (b) { b.classList.toggle('on', b.dataset.view === v); });
+    try { localStorage.setItem('tr-view', v); } catch (e) {}
+  }
+  btns.forEach(function (b) { b.addEventListener('click', function () { set(b.dataset.view); }); });
+  var s = null; try { s = localStorage.getItem('tr-view'); } catch (e) {}
+  set(s || 'both');
+})();
+</script>
+</body>
+</html>
