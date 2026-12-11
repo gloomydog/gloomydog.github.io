@@ -14,28 +14,23 @@
   .viewbar button.on { background:var(--fg); color:var(--bg); font-weight:700; }
   main[data-view="orig"] .tr-ja { display:none; }
   main[data-view="ja"] .tr-orig { display:none; }
-  main[data-view="both"] .cols { display:grid; grid-template-columns:1fr 1fr; gap:28px; align-items:start; }
-  @media (max-width:760px) { main[data-view="both"] .cols { grid-template-columns:1fr; gap:0; } }
-  .cols section h2 { font-size:.95rem; color:var(--muted); font-weight:600; border:0; margin:0 0 10px; padding:0; }
 </style>
 </head>
 <body>
-<main data-view="both">
+<main data-view="orig">
   <div class="prompt"><span class="user">gloomydog</span>:<span class="path">~/translations</span>$ cat how-to-live-in-society.html</div>
   <article class="doc">
     <h1>How to Live in This Society</h1>
     <p class="meta">原題: How to Live in This Society ／ 著者: xxx ／ 出典: <a href="#">（原文URL）</a></p>
     <div class="viewbar">
-      <button data-view="both" class="on">両方</button><button data-view="orig">原文</button><button data-view="ja">日本語</button>
+      <button data-view="orig" class="on">Original Language</button><button data-view="ja">日本語</button>
     </div>
     <div class="cols">
       <section class="tr-orig" lang="en">
-        <h2>Original</h2>
         <p>(Paste the original text here, one paragraph per &lt;p&gt;.)</p>
         <p>Second paragraph…</p>
       </section>
       <section class="tr-ja" lang="ja">
-        <h2>日本語訳</h2>
         <p>（ここに日本語訳を段落ごとに貼る。）</p>
         <p>第二段落…</p>
       </section>
@@ -55,7 +50,7 @@
   }
   btns.forEach(function (b) { b.addEventListener('click', function () { set(b.dataset.view); }); });
   var s = null; try { s = localStorage.getItem('tr-view'); } catch (e) {}
-  set(s || 'both');
+  set(s === 'ja' ? 'ja' : 'orig');
 })();
 </script>
 </body>
