@@ -38,7 +38,7 @@ th, td { text-align: left; padding: 2px 16px 2px 0; border: 0; }
 th { color: var(--muted); font-weight: 400; border-bottom: 1px dashed var(--border); }
 td.meta { color: var(--muted); white-space: nowrap; }
 @media (max-width: 600px) { .hide-sm { display: none; } }
-article p { max-width: 66ch; margin: 0 0 12px; }
+article p { margin: 0 0 12px; }
 footer { margin-top: 32px; color: var(--muted); font-size: .85rem; }
 .site-title { font-size: 1.6rem; font-weight: 700; color: var(--fg); margin: 0 0 16px; }
 .hero { display: block; margin: 0 0 28px; border: 1px solid var(--border); max-width: 100%; height: auto; }
@@ -54,7 +54,7 @@ footer { margin-top: 32px; color: var(--muted); font-size: .85rem; }
 article.doc h1 { font-size: 1.3rem; font-weight: 700; color: var(--fg); margin: 0 0 12px; }
 article.doc h2 { font-size: 1.1rem; font-weight: 700; color: var(--fg); margin: 32px 0 8px; }
 article.doc h2::before { content: none; color: var(--muted); }
-article.doc ol, article.doc ul { max-width: 66ch; padding-left: 1.6em; margin: 0 0 12px; }
+article.doc ol, article.doc ul { padding-left: 1.6em; margin: 0 0 12px; }
 article.doc li { margin: 0 0 6px; }
 article.doc code { color: var(--green); }
 article.doc pre { margin: 0 0 14px; padding: 10px 14px; background: #111; border: 1px solid var(--border); overflow-x: auto; }
