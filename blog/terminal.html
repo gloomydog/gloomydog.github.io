@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>terminal | gloomydog</title>
+<link rel="icon" type="image/png" sizes="96x96" href="/favicon.png">
+<link rel="stylesheet" href="../style.css?v=16">
+</head>
+<body>
+<main>
+  <div class="prompt"><span class="user">gloomydog</span>:<span class="path">~/blog</span>$ cat terminal.html</div>
+  <article class="doc">
+<h1>Terminal Emulator Memory Usage</h1>
+<p>After comparing memory usage, I ditched <span class="term">Alacritty</span> for <span class="term">foot</span> on my
+Linux machine. Until recently, I did not know about <span class="term">foot</span>, a terminal
+built specifically for wayland. My terminal journey went like this. I
+started with <span class="term">GNOME Terminal</span> because my first Linux distro was Ubuntu.
+After moving to Arch Linux, I chose <span class="term">Konsole</span> as my first terminal there.
+It was a normal terminal with the basic features Linux newbies need.
+Then I moved to <span class="term">Alacritty</span> with <span class="term">tmux</span> because I had heard that Alacrity
+used less memory. Recently, though, I’ve become really keen on building
+TUI software, and I realized that <span class="term">Alacritty</span> can’t display images. So I
+settled on <span class="term">foot</span> with <span class="term">tmux</span>.</p>
+<p>I actually asked my AI to compare the memory usage of four terminals:
+<span class="term">Konsole</span>, <span class="term">Ghostty</span>, <span class="term">Alacritty</span>, and <span class="term">foot</span>. Below are the results.</p>
+<figure><img src="../img/term-1.png" alt="4ターミナルのメモリ使用量比較" loading="lazy"></figure>
+<p>They convinced me that <span class="term">foot</span> is the best terminal for my purposes: it
+uses little memory and can display images on Wayland.</p>
+<p>To my surprise, <span class="term">Ghostty</span> is much heavier than I had expected. Some
+youtube clips about terminals had gaslit me into believing <span class="term">Ghostty</span> was
+S-tier. It’s essential to check the actual memory usage before believing
+the hype…</p>
+<h2 id="test-setup">Test setup</h2>
+<ul>
+<li><strong>System:</strong> Arch Linux (kernel 7.3.8), KDE Plasma on
+Wayland</li>
+</ul>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Terminal</th>
+<th>Version</th>
+<th>Tested with</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="term">foot</span></td>
+<td>1.28.0</td>
+<td>Both with and without <span class="term">tmux</span></td>
+</tr>
+<tr>
+<td><span class="term">Konsole</span></td>
+<td>26.12.0</td>
+<td>No <span class="term">tmux</span></td>
+</tr>
+<tr>
+<td><span class="term">Alacritty</span></td>
+<td>0.17.0</td>
+<td><span class="term">tmux</span> 3.8a</td>
+</tr>
+<tr>
+<td><span class="term">Ghostty</span></td>
+<td>1.4.0</td>
+<td>No <span class="term">tmux</span></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="results">Results</h2>
+<p>All figures are averages of three runs, in MB.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Terminal</th>
+<th>PSS</th>
+<th>USS</th>
+<th>RSS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><span class="term">foot</span></strong></td>
+<td><strong>10.9</strong></td>
+<td><strong>8.7</strong></td>
+<td>28.7</td>
+</tr>
+<tr>
+<td><span class="term">foot</span> + <span class="term">tmux</span></td>
+<td>12.0</td>
+<td>8.4</td>
+<td>36.1</td>
+</tr>
+<tr>
+<td><span class="term">Konsole</span></td>
+<td>47.5</td>
+<td>22.6–29.9</td>
+<td>133.7</td>
+</tr>
+<tr>
+<td><span class="term">Alacritty</span> + <span class="term">tmux</span></td>
+<td>85.1</td>
+<td>37.9</td>
+<td>180.5</td>
+</tr>
+<tr>
+<td><span class="term">Ghostty</span></td>
+<td>137.4</td>
+<td>90.7</td>
+<td>236.0</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>PSS</strong> splits shared memory evenly among the processes
+using it. It’s the best measure of real-world usage.</li>
+<li><strong>USS</strong> counts only the memory unique to a process,
+which is what you get back when it exits.</li>
+<li><strong>RSS</strong> counts shared memory in full for every process,
+so it overstates actual usage.</li>
+</ul>
+<p><em>Note: The “+ <span class="term">tmux</span>” totals exclude the bash process running inside
+<span class="term">tmux</span> (about 1.4 MB). The totals without <span class="term">tmux</span> include the shell.</em></p>
+<h3 id="where-the-memory-goes-with-tmux">Where the memory goes with
+<span class="term">tmux</span></h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Process</th>
+<th><span class="term">foot</span> + <span class="term">tmux</span> (PSS)</th>
+<th><span class="term">Alacritty</span> + <span class="term">tmux</span> (PSS)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Terminal</td>
+<td>9.0 MB</td>
+<td>82.2 MB</td>
+</tr>
+<tr>
+<td><span class="term">tmux</span> server</td>
+<td>1.9 MB</td>
+<td>2.0 MB</td>
+</tr>
+<tr>
+<td><span class="term">tmux</span> client</td>
+<td>0.9 MB</td>
+<td>1.0 MB</td>
+</tr>
+<tr>
+<td>bash (not in totals)</td>
+<td>1.4 MB</td>
+<td>1.4 MB</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="takeaways">Takeaways</h2>
+<p><span class="term">foot</span> is by far the lightest of the four. It uses about 1/8 as much
+memory as <span class="term">Alacritty</span> + <span class="term">tmux</span>, and about 1/13 as much as <span class="term">Ghostty</span>. Adding
+<span class="term">tmux</span> barely changes that: <span class="term">foot</span> + <span class="term">tmux</span> still comes in at around 12 MB,
+roughly 1/7 of my old setup. Just replacing <span class="term">Alacritty</span> with <span class="term">foot</span> saved me
+more than 70 MB.</p>
+<p>I had wondered whether <span class="term">tmux</span> was part of the problem, but it only uses
+about 3 MB. Almost all the memory in my old setup was going to <span class="term">Alacritty</span>
+itself, probably because of GPU rendering.</p>
+<p><span class="term">Ghostty</span> turned out to be the heaviest, and I suspect GTK4 and GPU
+rendering are the reasons. <span class="term">Konsole</span>, on the other hand, was lighter than
+I expected, but it has a home advantage here. I’m running KDE Plasma, so
+<span class="term">Konsole</span> shares its Qt and KDE libraries with the desktop, which lowers
+its PSS. On a non-KDE desktop, I’d expect it to use more.</p>
+<p>For now, I’m sticking with <span class="term">foot</span> + <span class="term">tmux</span>. It does everything I need,
+and it does it in about 12 MB.</p>
+  </article>
+  <div class="prompt"><span class="user">gloomydog</span>:<span class="path">~/blog</span>$ cd ..</div>
+  <footer>© 2026 gloomydog</footer>
+</main>
+</body>
+</html>
