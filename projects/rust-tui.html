@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rust-tui (WIP) | gloomydog</title>
+<link rel="icon" type="image/png" sizes="96x96" href="/favicon.png">
+<link rel="stylesheet" href="../style.css?v=17">
+</head>
+<body>
+<main>
+  <div class="prompt"><span class="user">gloomydog</span>:<span class="path">~/projects</span>$ cat rust-tui.html</div>
+  <article class="doc">
+<h1>Building my own TUI suite in Rust (WIP)</h1>
+<p>Thanks to recent advances in AI, it has become easy to build almost
+any software we want. However, I feel that many vibe coders focus on
+polishing visuals while paying little attention to memory consumption.
+In my case, I use a potato computer without a powerful GPU, so my goal
+is different: I want to build software that uses as little memory as
+possible.</p>
+<p>This goal also benefits speed, because lower memory usage and faster
+response go hand in hand. Before AI coding tools appeared, I wrote this
+kind of software in C or Python. Now, however, Rust has turned out to be
+a better fit. Unlike Python, it gives me C-level performance and
+fine-grained control over memory without a garbage collector. And unlike
+C, its compiler catches memory bugs and data races before the program
+ever runs. In other words, I get the speed of C with much less risk.</p>
+<p>For the same reason, I want light and fast tools for my Arch Linux
+machine. GUI applications don’t suit me, because they pull in heavy
+rendering libraries that consume a lot of memory even when the app
+itself is simple. So I moved to TUIs (text user interfaces), which run
+inside a terminal emulator and need only a fraction of those
+resources.</p>
+<p>Below is what I’ve built so far. Each tool is a standalone app at the
+moment, but eventually I want to integrate all of them into a single
+application.</p>
+<ul>
+<li><p><strong>Package manager</strong>:
+<a class="repo" href="gloomydog/pkg-tui" target="_blank" rel="noopener">gloomydog/pkg-tui</a> On Arch Linux, managing packages
+with <code>pacman</code> is easy, but I’m too lazy to type the commands
+every time. This TUI lets me do it by picking from a list instead. <img src="../img/rust-1.png" alt="pkg-tui" loading="lazy"></p></li>
+<li><p><strong>File manager</strong>:
+<a class="repo" href="gloomydog/gloomymanager" target="_blank" rel="noopener">gloomydog/gloomymanager</a> I used to use Dolphin, but I
+have switched to this TUI file manager for daily use. <img src="../img/rust-2.png" alt="gloomymanager" loading="lazy"></p></li>
+<li><p><strong>Markdown editor</strong>:
+<a class="repo" href="gloomydog/gloomywriter-tui" target="_blank" rel="noopener">gloomydog/gloomywriter-tui</a> I take notes in Markdown
+every day, so I built an editor that fits my own workflow. I want to add
+html viewer. <img src="../img/rust-3.png" alt="gloomywriter-tui" loading="lazy"></p></li>
+<li><p><strong>Music
+player</strong>:<a class="repo" href="gloomydog/rusic-tui" target="_blank" rel="noopener">gloomydog/rusic-tui</a> So far it only
+plays MP3 files, which is fine because MP3 is the only format I listen
+to. <img src="../img/rust-4.png" alt="rusic-tui" loading="lazy"></p></li>
+<li><p><strong>YouTube / Bilibili
+player</strong>:<a class="repo" href="gloomydog/yb-tube" target="_blank" rel="noopener">gloomydog/yb-tube</a> Search, play, and
+download videos directly from the terminal, without opening a browser.
+<img src="../img/rust-5.png" alt="yb-tube" loading="lazy"></p></li>
+<li><p><strong>Dictionary</strong>: no repository yet. A homemade
+English–Japanese dictionary. It can import and export from csv files.
+<img src="../img/rust-6.png" alt="dictionary" loading="lazy"></p></li>
+<li><p><strong>Password manager</strong>:no repository yet. The master
+password is turned into an encryption key with Argon2id, and the vault
+is encrypted with XChaCha20. PQC is a next feature I want to
+add.</p></li>
+</ul>
+<p><img src="../img/rust-7.png" alt="" loading="lazy"></p>
+  </article>
+  <div class="prompt"><span class="user">gloomydog</span>:<span class="path">~/projects</span>$ cd ..</div>
+  <footer>© 2026 gloomydog</footer>
+</main>
+</body>
+</html>

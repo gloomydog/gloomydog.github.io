@@ -26,6 +26,19 @@ a.dir:hover { background: var(--blue); color: var(--bg); }
 .user { color: var(--green); font-weight: 700; }
 .path { color: var(--blue); font-weight: 700; }
 .term { color: var(--green); }
+article.doc a.repo {
+  display: inline-block;
+  margin: 2px 0 6px;
+  padding: 1px 10px;
+  border: 1px solid var(--blue);
+  border-radius: 4px;
+  color: var(--blue);
+  text-decoration: none;
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+article.doc a.repo::before { content: "\2325  "; opacity: 0.8; }
+article.doc a.repo:hover { background: var(--blue); color: #000; }
 .cursor {
   display: inline-block;
   width: .6em; height: 1.1em;
